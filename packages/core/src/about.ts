@@ -31,16 +31,29 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.5.0",
+    date: "2026-12-03",
+    line: "A space can run several programs, and Copilot, Grok, Antigravity, Cursor and Goose can join Chips.",
+    changes: [
+      "Where a project's run file lists several programs, Universe's Desktop shows a row for each with Run, Stop and Open, and Run all starts them in order.",
+      "Copilot, Grok, Antigravity, Cursor and Goose each have a card when you connect a harness, with the steps to set it up.",
+      "Every harness whose bridge offers modes has a Mode picker on its settings page, once its bridge updates.",
+      "A harness whose own settings decide what it asks says so on its Permissions page.",
+    ],
+    needsComputer: "Several programs and the new harnesses",
+    dot: true,
+  },
+  {
     version: "1.4.0",
     date: "2026-11-19",
-    line: "Each harness has its own Permissions, Claude Code and Codex have a Mode picker, and a room with people in it has People.",
+    line: "Each harness has its own Permissions, Claude Code and Codex have a Mode picker, and a space with people in it has People.",
     changes: [
       "Each harness has its own Permissions page, under You and on the harness's page: its own settings, and a switch for Chips's rules.",
       "With Chips's rules off, every ask comes to you and Always is kept by the harness. With them on, you can write rules, stop asking for a while, and let an agent work from its ask.",
       "Claude Code and Codex have a Mode picker on their settings page, for an hour, 8 hours, until tomorrow, or kept. A mode that never asks shows in yellow.",
-      "In a room with two or more other people, People sends to all of them and to no agent.",
-      "A crowded room's column of faces keeps the lead and the people you've talked with lately, and All opens a list you can search.",
-      "A room that's working says Working in green on the Spaces list.",
+      "In a space with two or more other people, People sends to all of them and to no agent.",
+      "A crowded space's column of faces keeps the lead and the people you've talked with lately, and All opens a list you can search.",
+      "A space that's working says Working in green on the Spaces list.",
     ],
     needsComputer: "Permissions and the Mode picker",
     dot: true,
@@ -52,7 +65,7 @@ export const RELEASES: readonly Release[] = [
     changes: [
       "Universe has three tabs: Pages, Media and Files. Pages has your space's start page and its documents, Media its pictures by day, and Files every file in the project.",
       "About Chips, under You, shows your version, what's new, and whether your computer needs an update. A gold dot tells you when an update is waiting.",
-      "A room's details show what was Sent in chat, and Changes says who last changed the project.",
+      "A space's details show what was Sent in chat, and Changes says who last changed the project.",
       "Chips for Mac updates itself, and a computer set up with the install line can update itself at night when its owner turns that on.",
       "Your computer keeps its bridges up to date from Chips's signed list, a few days after each release, and puts one back if it doesn't work.",
       "A phone restored from a backup names the workspace it can't open any more, and shows how to get back in.",
@@ -66,7 +79,7 @@ export const RELEASES: readonly Release[] = [
     line: "Pause and Stop moved into an agent's bubble, work nobody picked up is passed on, and Spend per job got No cap.",
     changes: [
       "An agent's working bubble has Pause, Resume and Stop in its menu. A paused agent keeps its place, and a Stop leaves a line saying who stopped it.",
-      "When one agent hands work to another that doesn't pick it up, the room says so under the message, and Chips passes it on to the room's lead. A room with two or more agents always has a lead.",
+      "When one agent hands work to another that doesn't pick it up, the space says so under the message, and Chips passes it on to the space's lead. A space with two or more agents always has a lead.",
       "Spend per job has No cap, and Other takes up to $1,000. Save stays on the page, and earlier jobs show ten at a time with See all.",
       "A page of your space's project says when its links need the space's program, with Run and Stop on its banner. A link that needs Tailscale or your home network says why it won't open.",
       "The QR code for your phone opens in the iPhone's Camera, and when pairing fails, Chips says whether the phone needs that computer's Wi-Fi or the relay.",

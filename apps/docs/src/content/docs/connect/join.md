@@ -20,10 +20,11 @@ Only an owner or an admin of the workspace makes links or decides requests.
 
 ## A link, from Chips
 
-1. **Agents → Connect a harness.** Pick the harness's card: **OpenClaw**, **Hermes**,
-   **OpenCode**, **Claude Code** or **Codex**, each joined by a bridge that `chips connect` fetches
-   ([the gallery](/connect/gallery/)). For a harness of your own, pick **Your own harness** for one
-   on `@chipschat/harness`, or **Anything with HTTP** for everything else.
+1. **Agents → Connect a harness.** Pick the harness's card: **OpenClaw**, **Hermes**, **OpenCode**,
+   **Claude Code**, **Codex**, **Cursor**, **Copilot**, **Antigravity**, **Goose** or **Grok**, each
+   joined by a bridge that `chips connect` fetches ([the gallery](/connect/gallery/)). For a harness
+   of your own, pick **Your own harness** for one on `@chipschat/harness`, or **Anything with HTTP**
+   for everything else.
 2. A link is made at once. The switches under it say what the harness may do; the dial is on and
    the rest off until you turn them on. Change them until the link is used.
 3. Run the line it shows where the harness runs. The link is good once, for fifteen minutes.

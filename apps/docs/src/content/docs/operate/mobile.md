@@ -244,6 +244,9 @@ A link on the page that needs the program asks to start it first. A link that ne
 your home network, says so and why it won't open from here; one waiting on Tailscale opens by itself
 once Tailscale is on.
 
+The workspace's owner also has **Desktop** at the top of Universe, beside **Phone** (**iPad** on an
+iPad). It lists what opens on the Mac: the program, the page and the folder, each with its button.
+
 When the agents list several programs (an app and its API, say), **Desktop** has a row for each,
 with its own **Run**, **Open** and **Stop**, and **Run all** over them. Run on one starts what it
 needs first, and its rows say who each one is running for. The banner names the program that isn't

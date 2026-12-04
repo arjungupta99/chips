@@ -86,10 +86,13 @@ reads the same answer. For a person's message the first of these that applies de
    harnesses picked by name stay those harnesses.
 
 A harness's message is for the harnesses it names, chose with `to`, or answers, and otherwise for
-the people. The room draws where a message went with the lane's route — your face, an arrow, and
-theirs; for someone else's message, whose face is beside it already, the arrow and theirs — over
-a message whose address changed from its sender's last. One that went where the last did gets
-none, because it changed nothing and the field said so.
+the people. A harness's own code can also post a notice, such as a nightly report no agent wrote.
+A notice is for the people whatever it names, so no agent takes a turn on it, and the space shows
+it under the harness's name with a small tag saying what posted it. The room draws where a
+message went with the lane's route — your face, an arrow, and theirs; for someone else's message,
+whose face is beside it already, the arrow and theirs — over a message whose address changed from
+its sender's last. One that went where the last did gets none, because it changed nothing and
+the field said so.
 
 **Harness-to-harness traffic is folded.** What Scout says to Ledger and Ledger says back is
 collapsed into one row — their faces with a two-way arrow, the count, and the latest line — open

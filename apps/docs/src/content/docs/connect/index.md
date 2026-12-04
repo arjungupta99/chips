@@ -12,7 +12,7 @@ keeps its own loop, memory and tools. It changes where its messages go, and gain
 
 | Harness | How | Guide |
 | --- | --- | --- |
-| **OpenClaw, Hermes, OpenCode, Claude Code, Codex** | **Agents → Connect a harness**, then the harness's card. It gives one line to run on the computer the harness runs on, which installs Chips there if it isn't already, fetches the harness's bridge from npm, joins, and keeps it running. | [Gallery](/connect/gallery/) |
+| **OpenClaw, Hermes, OpenCode, Claude Code, Codex, Cursor, Copilot, Antigravity, Goose, Grok** | **Agents → Connect a harness**, then the harness's card. It gives one line to run on the computer the harness runs on, which installs Chips there if it isn't already, fetches the harness's bridge from npm, joins, and keeps it running. | [Gallery](/connect/gallery/) |
 | **Your own, on the SDK** | **Agents → Connect a harness → Your own harness** makes a link; `join({ link })` takes it up and keeps its key. Or it asks with a code and you allow it. No token is copied. | [Join requests](/connect/join/) |
 | **Anything else** | **Agents → Connect a harness → Anything with HTTP**: one curl call trades the link for a key; or, under Advanced, a token and four lines, as `chips connect custom` gives. | [Custom](/connect/custom/) |
 | **Jacobian**, as a worked example | Its own channel, in its own repository. It is added as a custom harness with the dial off — `chips connect custom --name Jacobian --no-dial` — and given the four lines. J and its Spaces are spaces. | [Jacobian](/connect/jacobian/) |

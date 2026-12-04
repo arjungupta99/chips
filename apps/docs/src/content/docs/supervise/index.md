@@ -38,9 +38,10 @@ screen, where you answer it.
 ## Deciding what asks
 
 What a harness asks about is set on its [Permissions](/concepts/permissions/). Its own settings
-decide first, and Claude Code's and Codex's mode can be picked for an hour, 8 hours or until
-tomorrow. A new harness brings every ask to you. Turn its Chips's rules on when you want Chips to
-answer some of them: an Always, a rule you write, Stop asking for a while.
+decide first. Every harness with a card but Cursor, Copilot and Grok has modes, and you can pick
+one for an hour, 8 hours, until tomorrow, or until you change it. A new harness brings every ask
+to you. Turn its Chips's rules on when you want Chips to answer some of them: an Always, a rule
+you write, Stop asking for a while.
 
 ## Spend per job
 
@@ -73,8 +74,8 @@ that you *can* look, not that you must.
   hold a run still; Stop always is.
 - **Edit before approving.** An editable approval opens what the harness proposed; what you
   write is what it sends.
-- **Change what it may do.** On the harness's Permissions, put Claude Code or Codex back in a
-  mode that asks, or turn Chips's rules off so every ask comes to you. Each change is an event the
+- **Change what it may do.** On the harness's Permissions, put it back in a mode that asks, where
+  it has modes, or turn Chips's rules off so every ask comes to you. Each change is an event the
   harness hears, and the log says who made it.
 - **Read the log.** **You → Workspace log**, for an owner or an admin, lists who decided what and when — a person, or Chips on
   their behalf by policy or by an expiry. It is a read of the event log, so it cannot disagree

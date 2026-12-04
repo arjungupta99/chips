@@ -210,8 +210,8 @@ says so, and can bring Tailscale up.
 When the agents list several programs in the run file (an app and its API, say), **Programs** has a
 row for each, with its own Run, Open and Stop, and **Run all** beside the heading. Run on one
 starts what it needs first, and Stop on it stops those too, unless another running program still
-needs them. The banner over the page names the program that's off, and a link asks for the program
-on its port.
+needs them or you ran one of them yourself. The banner over the page names the program that's off,
+and a link asks for the program on its port.
 
 ## About and updates
 

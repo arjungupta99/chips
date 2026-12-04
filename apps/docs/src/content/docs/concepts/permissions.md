@@ -44,8 +44,10 @@ for you: it belongs to the harness, and your own copy of it may read the same fi
 
 ## The mode a harness runs in
 
-Every harness's settings page but Jacobian's has a **Mode** picker. The modes are the harness's
-own, as its bridge offers them; OpenCode's are made of its own rules (below).
+The settings page of every harness with a card has a **Mode** picker, except Cursor's, Copilot's
+and Grok's: those three have no mode Chips can put them in (below). Jacobian's has none either. The
+modes are the harness's own, as its bridge offers them; OpenCode's are made of its own rules
+(below).
 
 | Mode | What it does |
 | --- | --- |
@@ -73,6 +75,14 @@ own, as its bridge offers them; OpenCode's are made of its own rules (below).
 | Default | Where it starts. Runs as your OpenCode settings say. Out of the box it asks almost nothing. |
 | Ask before changes | Edits and commands wait for a yes. Reads run on their own. |
 | Read-only | Reads on its own. Edits are refused, and commands ask first. |
+| **Goose** | |
+| Approve | Where it starts in Chips. Asks before every tool call its own permission list doesn't settle. |
+| Smart approve | Reads on its own. Goose judges the rest and asks only about the ones it finds risky. |
+| Auto | Never asks. Whatever it does just happens. |
+| **Antigravity** | |
+| Default | Where it starts. Asks before edits and commands its settings don't allow. |
+| Accept edits | Edits files in its folder without asking. Commands still ask. |
+| Auto | Edits files and runs commands in its sandbox without asking. Asks before a command outside it that it can't undo. Offered only on a personal Google account with Antigravity's terminal sandbox on. |
 
 - **For how long.** Picking any mode but the one it starts in asks for how long: 1 hour, 8 hours,
   Until tomorrow (9:00 AM, your time), or Keep it. Picking the mode it starts in switches back at
@@ -81,9 +91,9 @@ own, as its bridge offers them; OpenCode's are made of its own rules (below).
   that moment, even in the middle of a turn: the turn's next step asks as that mode does. A
   harness that was off at the time starts its sessions in that mode.
 - **Yellow** means nothing asks. While Claude Code is in Bypass permissions, Codex or OpenClaw in
-  Full access, or Hermes in Off, the Permissions page has a yellow banner, the mode's row is gold,
-  and each space the harness has an agent in has a band at the top ("Claude Code asks nothing until
-  10:41 AM") with a button back to the mode it starts in.
+  Full access, Hermes in Off, or Goose in Auto, the Permissions page has a yellow banner, the mode's
+  row is gold, and each space the harness has an agent in has a band at the top ("Claude Code asks
+  nothing until 10:41 AM") with a button back to the mode it starts in.
 - **Your own harness keeps its own mode.** The pick is for what Chips starts, and no settings file
   of yours is touched. Where a harness's Main agent is also your own, it keeps your mode, and its
   settings page says so: Hermes's Main agent runs on your Hermes's default profile, and OpenClaw's

@@ -126,9 +126,9 @@ chips doctor
 
 ## Harnesses on the mini, and off it
 
-**A harness with a card** (OpenClaw, Hermes, OpenCode, Claude Code or Codex): **Agents → Connect a
-harness**, its card, and the line it gives, run on the machine the harness runs on. See
-[the gallery](/connect/gallery/).
+**A harness with a card** (OpenClaw, Hermes, OpenCode, Claude Code, Codex, Cursor, Copilot,
+Antigravity, Goose or Grok): **Agents → Connect a harness**, its card, and the line it gives, run
+on the machine the harness runs on. See [the gallery](/connect/gallery/).
 
 **Jacobian**, on the mini itself: `chips connect custom --name Jacobian --no-dial` there,
 put the four lines it prints into `~/.jacobian/config.yaml` as the `channels.chips` block with

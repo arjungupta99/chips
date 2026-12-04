@@ -11,9 +11,32 @@
 import { expect, type Page, test } from "@playwright/test";
 import { Harness, newApprovalId, newRunId, pair, registerSpecialist } from "./support.ts";
 
-/** What's left of a room's journey after moves of under a few pixels: which way, and how far. */
+/**
+ * What's left of a room's journey after moves of under a few pixels: which way, and how far. A
+ * step back of under a few pixels doesn't end a journey either, so the way on carries on as one:
+ * on a busy runner a fold that went one way read as 38 then 268, parted by a step back of under
+ * 4 px (public CI, 26 November 2026). A room that goes down to come back up is still two.
+ */
 function journeys(ys: readonly number[]): readonly number[] {
   const out: number[] = [];
+  let between = 0;
+  for (const leg of legsOf(ys)) {
+    if (Math.abs(Math.round(leg)) < 4) {
+      between += leg;
+      continue;
+    }
+    const last = out.at(-1);
+    if (last !== undefined && Math.sign(last) === Math.sign(leg))
+      out[out.length - 1] = last + between + leg;
+    else out.push(leg);
+    between = 0;
+  }
+  return out.map(Math.round);
+}
+
+/** The room's moves one way at a time, each as far as it went before it turned. */
+function legsOf(ys: readonly number[]): readonly number[] {
+  const legs: number[] = [];
   let pivot = ys[0] ?? 0;
   let way = 0;
   for (let at = 1; at < ys.length; at += 1) {
@@ -21,13 +44,13 @@ function journeys(ys: readonly number[]): readonly number[] {
     if (Math.abs(step) < 0.4) continue;
     const sign = Math.sign(step);
     if (way !== 0 && sign !== way) {
-      out.push(Math.round((ys[at - 1] as number) - pivot));
+      legs.push((ys[at - 1] as number) - pivot);
       pivot = ys[at - 1] as number;
     }
     way = sign;
   }
-  out.push(Math.round((ys.at(-1) ?? 0) - pivot));
-  return out.filter((each) => Math.abs(each) >= 4);
+  legs.push((ys.at(-1) ?? 0) - pivot);
+  return legs;
 }
 
 /** Where the room's last line stands on the glass, each frame, while `act` and `ms` go by. */

@@ -142,6 +142,14 @@ What a harness posts is for the people unless its text @mentions another harness
 one, or it names one in `to`. An answer to a harness that asked you something reaches it when your
 words @ it; sent back by `to` every time, two harnesses thank each other in a circle.
 
+Words your harness's own code wrote, and no agent did, go with `notice` on the `message.post`: what
+posted them, in a few words, up to 60 characters, such as `Nightly memory pass` (ADR 0302). Chips
+writes `addressed_to: []` on a notice whatever it @s, names in `to` or replies to, so the other
+harnesses in the space hear it as `message.overheard` and no agent takes a turn on it. The apps
+draw it under your harness's name rather than the agent's, with a small tag holding the notice's
+words. A person's reply to it is for the agent it was sent as. A person's credential that sends
+`notice` is refused with `wrong_direction`.
+
 Chips referees what agents say to each other (ADR 0097). It counts the messages agents send agents
 in a room since a person last did anything there, or an agent last made something new: a file new
 to the room, a question to a person, an approval request. When it steps in is the workspace's,
@@ -374,9 +382,9 @@ An agent cannot notice that the work has stopped, so Chips does. When the last w
 with a lead are an agent's that reached nobody, and nobody has been working for twenty seconds,
 Chips hands those words to the lead as `message.new` with `handed: true` and `lead: true`, its
 note starting "Nobody has this turn: J1 said it with no @". Not the lead's own words, words that
-named anybody, an answer to a person who asked that agent alone, anything the referee holds, nor
-the same words twice. The room shows one quiet line under them: "ASCII Art took it as the lead:
-it was nobody's turn".
+named anybody, a harness's notice, an answer to a person who asked that agent alone, anything the
+referee holds, nor the same words twice. The room shows one quiet line under them: "ASCII Art took
+it as the lead: it was nobody's turn".
 
 ### What the job has spent
 
