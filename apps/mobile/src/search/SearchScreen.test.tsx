@@ -15,11 +15,12 @@ import {
   within,
 } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { Dimensions } from "react-native";
+import { Dimensions, TextInput } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { fakeStore } from "../testing/fixtures";
 import { resetRecentSearches } from "./recent";
 import { SearchScreen } from "./SearchScreen";
+import { summonSearch } from "./summon";
 
 const IPHONE = {
   frame: { x: 0, y: 0, width: 402, height: 874 },
@@ -385,6 +386,69 @@ describe("the Search tab", () => {
     expect(screen.getByText("Nothing for “z”")).toBeTruthy();
     expect(screen.getByText(SEARCH_LOOKS_AT_NAMES)).toBeTruthy();
     expect(screen.queryByText(SEARCH_LOOKS_AT.all)).toBeNull();
+  });
+});
+
+describe("the keyboard (ADR 0132's addendum of 5 December 2026)", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  // React Native's own mock makes `focus` a mock already, kept from test to test: counted afresh.
+  const asks = () => {
+    const focus = jest.spyOn(TextInput.prototype, "focus");
+    focus.mockClear();
+    return focus;
+  };
+  // A finger down on the page that nothing in it takes, and up again where it was let go. The
+  // page says no when asked for the touch, so the library takes it for disabled and fires nothing
+  // on it: its handlers are called as React Native calls them.
+  const page = () => screen.getByTestId("search-page").props;
+  const at = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y } });
+  const touch = async (down: { x: number; y: number }, up: { x: number; y: number }) => {
+    await act(async () => {
+      expect(page()["onStartShouldSetResponder"](at(down.x, down.y))).toBe(false);
+      page()["onTouchEnd"](at(up.x, up.y));
+    });
+  };
+  const frame = () =>
+    act(async () => {
+      jest.advanceTimersByTime(50);
+    });
+
+  it("stays down when the tab comes up", async () => {
+    const focus = asks();
+    await opened();
+    await frame();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("comes up on a tap on the page that no row takes", async () => {
+    await opened();
+    const focus = asks();
+    await touch({ x: 120, y: 400 }, { x: 124, y: 403 });
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays down for a touch a row or the list took", async () => {
+    await opened();
+    const focus = asks();
+    await act(async () => page()["onTouchEnd"](at(120, 400)));
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("stays away after a drag, whose finger lifts on the page", async () => {
+    await opened();
+    const focus = asks();
+    await touch({ x: 120, y: 400 }, { x: 120, y: 520 });
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("comes up for Search Everything asked before the tab was drawn", async () => {
+    const focus = asks();
+    summonSearch();
+    await opened();
+    await frame();
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -31,6 +31,14 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.5.1",
+    date: "2026-12-08",
+    line: "Search opens with the keyboard down, so your recent searches show.",
+    changes: [
+      "Opening Search no longer brings up the keyboard. Tap the field, or anywhere on the page that isn't a result, to type. A tap or a drag on the page puts it away again.",
+    ],
+  },
+  {
     version: "1.5.0",
     date: "2026-12-03",
     line: "A space can run several programs, and Copilot, Grok, Antigravity, Cursor and Goose can join Chips.",

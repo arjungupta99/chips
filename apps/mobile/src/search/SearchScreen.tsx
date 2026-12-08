@@ -9,9 +9,9 @@
  *   workspace folds again only the rooms it touched. It is kept only while the tab is in front or
  *   something is typed, since the tab stays drawn under whatever is pushed over it.
  * - **Messages are the server's**, asked for after a pause (`useMessageSearch`).
- * - **The keyboard comes up** when the tab is chosen from another with nothing typed, and when the
- *   tab is pressed while it is in front; not on coming back from a room opened from it, where the
- *   results wait as they were. Dragging the results puts it away.
+ * - **The keyboard comes up when asked for**: a tap on the field, or anywhere on the page under it
+ *   that is not a row. Choosing the tab leaves it down, so the recent searches and the drifting
+ *   faces are seen whole first. Dragging the results puts it away.
  * - **A search is remembered** on this phone (`recent.ts`) when its Search key is pressed or one of
  *   its results is opened.
  * - **Behind the recent searches**, with nothing typed, the faces of your spaces drift up slowly
@@ -41,7 +41,15 @@ import {
 } from "@chipschat/core";
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Platform, StyleSheet, type TextInput, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  type GestureResponderEvent,
+  Platform,
+  StyleSheet,
+  type TextInput,
+  View,
+} from "react-native";
 import { PlusRoom } from "../newSpace/plusRoom";
 import { useDeferredSnapshot } from "../store/provider";
 import { useLayout } from "../ui/layout";
@@ -59,7 +67,7 @@ import { ResultRow, type RowContext } from "./Results";
 import { Arriving, MovingList } from "./ResultsMotion";
 import { useRecentSearches } from "./recent";
 import { CHIPS_HEIGHT, ScopeChips } from "./ScopeChips";
-import { onSummon } from "./summon";
+import { onSummon, takeSummoned } from "./summon";
 import { useMessageSearch } from "./useMessageSearch";
 
 export function SearchScreen({
@@ -90,7 +98,8 @@ export function SearchScreen({
     () => (index === undefined ? [] : findAgents(index, terms)),
     [index, terms],
   );
-  useSummoned(field, text === "");
+  useSummoned(field);
+  const tapToType = useTapToType(field);
   const { model, directory, spaceIcons } = snapshot;
   const faces = useMemo(
     () => backdropFaces({ model, directory, spaceIcons }, selfId),
@@ -186,33 +195,38 @@ export function SearchScreen({
           : undefined
       }
     >
-      <UnderNameList<SearchItem>
-        List={MovingList}
-        data={items}
-        keyExtractor={(item) => item.key}
-        renderItem={({ item }) => (
-          <Arriving order={arrivals.get(item.key)} ground={typed ? palette.bg : undefined}>
-            <ResultRow item={item} context={context} />
-          </Arriving>
-        )}
-        extraData={context}
-        // Beside the results on an iPad, the faces drift in the pane instead (`Found`).
-        ListHeaderComponent={wide ? null : <Backdrop faces={faces} shown={!typed} />}
-        ListFooterComponent={<PlusRoom />}
-        // The backdrop hangs from the list's first child, which scrolls above the window while
-        // it is still drawn behind the rows below it: it must not be clipped away with it. Typed,
-        // the backdrop is gone and the results clip as lists do.
-        removeClippedSubviews={typed || wide ? undefined : false}
-        onEndReached={more}
-        onEndReachedThreshold={0.5}
-        // The tab bar is glass over the list, so the inset that keeps the last row clear of it is
-        // the window's to give, as on Spaces.
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.list, column]}
-        testID="search-results"
-      />
+      {/* A tap on the page that no row takes puts the keyboard up; a drag is the list's. */}
+      <View collapsable={false} style={styles.page} {...tapToType} testID="search-page">
+        <UnderNameList<SearchItem>
+          List={MovingList}
+          data={items}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => (
+            <Arriving order={arrivals.get(item.key)} ground={typed ? palette.bg : undefined}>
+              <ResultRow item={item} context={context} />
+            </Arriving>
+          )}
+          extraData={context}
+          // Beside the results on an iPad, the faces drift in the pane instead (`Found`).
+          ListHeaderComponent={wide ? null : <Backdrop faces={faces} shown={!typed} />}
+          ListFooterComponent={<PlusRoom />}
+          // The backdrop hangs from the list's first child, which scrolls above the window while
+          // it is still drawn behind the rows below it: it must not be clipped away with it. Typed,
+          // the backdrop is gone and the results clip as lists do.
+          removeClippedSubviews={typed || wide ? undefined : false}
+          onEndReached={more}
+          onEndReachedThreshold={0.5}
+          // The tab bar is glass over the list, so the inset that keeps the last row clear of it is
+          // the window's to give, as on Spaces.
+          contentInsetAdjustmentBehavior="automatic"
+          keyboardDismissMode="on-drag"
+          // With the keyboard up the list takes a touch no row takes, and a tap or a drag on it
+          // puts the keyboard away; with it down the list leaves the touch to the page.
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.list, column]}
+          testID="search-results"
+        />
+      </View>
     </Screen>
   );
   if (!wide) return results;
@@ -271,18 +285,48 @@ function useArrivals(items: readonly SearchItem[]): ReadonlyMap<string, number> 
   return arrivals;
 }
 
-/** The navigator's press on this tab, which the screen's own navigation does not type. */
-interface TabPresses {
-  readonly addListener: (type: "tabPress", listener: () => void) => () => void;
-  readonly isFocused: () => boolean;
-}
+/** How far a finger may move and still have tapped: past it, it dragged the list. */
+const TAP_SLOP = 10;
 
 /**
- * When the keyboard comes up by itself: the tab chosen from another with nothing typed, or the
- * tab pressed while it is in front. A press on a tab in front still reaches the navigator
- * (react-native-screens tells it a repeated selection), which is what tells the two apart from a
- * room popped off the stack over it, which is no press at all. Leaving the tab puts it away.
+ * The page's touch handlers, around the list: a tap on it that no row takes puts the keyboard up.
+ *
+ * With the keyboard up, the list takes such a touch before the page is asked, and puts the
+ * keyboard away (`keyboardShouldPersistTaps`): a tap on the page brings it up and takes it away.
+ *
+ * The page never becomes the touch's responder. A scroll view does not scroll while a view around
+ * it holds the touch (`touchesShouldCancelInContentView`, Fabric), and a drag must still move the
+ * list and put the keyboard away. React Native asks the page whether it wants the touch only when
+ * nothing in it, a row or the list, has taken it: that question is the page's sign that the touch
+ * is its own, and it says no. The touch then ends on the page, or is cancelled when the list
+ * starts to scroll; one that ends where it began is a tap.
  */
+function useTapToType(field: RefObject<TextInput | null>) {
+  const from = useRef<{ x: number; y: number } | undefined>(undefined);
+  return useMemo(
+    () => ({
+      onStartShouldSetResponder: (event: GestureResponderEvent) => {
+        from.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+        return false;
+      },
+      onTouchCancel: () => {
+        from.current = undefined;
+      },
+      onTouchEnd: (event: GestureResponderEvent) => {
+        const start = from.current;
+        from.current = undefined;
+        if (start === undefined) return;
+        const moved = Math.hypot(
+          event.nativeEvent.pageX - start.x,
+          event.nativeEvent.pageY - start.y,
+        );
+        if (moved <= TAP_SLOP) field.current?.focus();
+      },
+    }),
+    [field],
+  );
+}
+
 const NATIVE = Platform.OS !== "web";
 
 /** The room the chips take under the field: their row, and the gap under it before the results. */
@@ -324,22 +368,18 @@ function Chips({
   );
 }
 
-function useSummoned(field: RefObject<TextInput | null>, empty: boolean) {
-  const navigation = useNavigation() as unknown as TabPresses;
-  // The first time the tab is shown, it was chosen.
-  const chosen = useRef(true);
-  const blank = useRef(empty);
-  blank.current = empty;
-  // Asked for by Search Everything: the field takes the keys whatever it holds.
-  const asked = useRef(false);
-  useEffect(
-    () =>
-      navigation.addListener("tabPress", () => {
-        if (navigation.isFocused()) field.current?.focus();
-        else chosen.current = true;
-      }),
-    [navigation, field],
-  );
+/**
+ * The keyboard never comes up by itself on choosing the tab, or pressing it while it is in front
+ * (Arjun, 5 December 2026: the recent searches and the faces are seen whole, and the field is a
+ * tap away). Search Everything (⇧⌘F) still gives the field the keys, being a key for that alone:
+ * at once if the tab is in front, or a frame after it comes up — the navigator says the tab is in
+ * front before UIKit has put its view in the window, and a field that is not in one cannot take
+ * the keyboard. Leaving the tab puts it away.
+ */
+function useSummoned(field: RefObject<TextInput | null>) {
+  const navigation = useNavigation();
+  const asked = useRef<boolean | undefined>(undefined);
+  asked.current ??= takeSummoned();
   useEffect(
     () =>
       onSummon(() => {
@@ -350,11 +390,8 @@ function useSummoned(field: RefObject<TextInput | null>, empty: boolean) {
   );
   useFocusEffect(
     useCallback(() => {
-      const summoned = asked.current || (chosen.current && blank.current);
+      const summoned = asked.current;
       asked.current = false;
-      chosen.current = false;
-      // A frame on: the navigator says the tab is in front before UIKit has put its view in the
-      // window, and a field that is not in one cannot take the keyboard.
       const frame = summoned ? requestAnimationFrame(() => field.current?.focus()) : undefined;
       return () => {
         if (frame !== undefined) cancelAnimationFrame(frame);
@@ -368,4 +405,5 @@ const styles = StyleSheet.create({
   head: { gap: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   field: { paddingHorizontal: SPACE.lg },
   list: { paddingBottom: SPACE.xxl },
+  page: { flex: 1 },
 });

@@ -237,3 +237,23 @@ asked that archived spaces be readable from search, with a clear label.
    with /reopen"; it now says "This space is archived. Its history stays; unarchive it from
    Spaces, or send /unarchive, to carry on.", and the field says "This space is archived", as
    the web's room does.
+
+## Addendum: the keyboard waits for a tap, on the phone and the iPad, 5 December 2026
+
+Arjun: the keyboard should not come up by itself when the Search tab is pressed, only when the
+field, or the page under it, is tapped. So it replaces the Decision's "The keyboard comes up" on
+the phone and the iPad:
+
+1. **Choosing the tab, or pressing it while it is in front, leaves the keyboard down.** The recent
+   searches and the drifting faces are seen whole, with the field a tap away.
+2. **A tap on the field, or anywhere on the page under it that is not a row, puts it up.** With
+   the keyboard up, a tap or a drag on the page puts it away, as before. The page around the list
+   never takes the touch: on iOS a scroll view does not scroll while a view around it holds one
+   (Fabric's `touchesShouldCancelInContentView`). React Native asks the page for the touch only
+   when no row and not the list took it; the page notes that, says no, and a touch that then ends
+   where it began, uncancelled by a scroll, is the tap (`useTapToType` in `SearchScreen.tsx`).
+3. **Search Everything (⇧⌘F) still gives the field the keys**, being a key for that alone; asked
+   before the tab is first drawn, the ask waits for it (`takeSummoned` in `search/summon.ts`).
+
+The Mac and the web are unchanged: a window has no keyboard to cover the page, and their field
+takes the keys when Search opens, as the addendum of 7 October says.

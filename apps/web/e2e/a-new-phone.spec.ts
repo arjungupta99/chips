@@ -19,7 +19,7 @@
  * - N5, Sign out: the owner signs a device of hers out from her row, and it is turned away.
  */
 
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import {
   openInvite,
   openPerson,
@@ -157,9 +157,24 @@ async function personWithADevice(page: Page, browser: Browser) {
   return { noor, row, device, id, name, theirs, context };
 }
 
-/** The page of a device that was signed out, asked again: back to pairing, and why. */
+/**
+ * The open page of a device that was signed out: back to pairing, and why, with nothing done to
+ * it. The server closes a signed-out device's sockets, and the page's reconnect a second later is
+ * refused. It was reloaded here first, which raced that: on CI's runner the refusal came 30 ms
+ * before the reload, so the page had said so and forgotten its key, and the reload left the plain
+ * pairing page (3 December 2026).
+ */
 async function turnedAway(page: Page): Promise<void> {
-  await page.reload();
+  await expect(page.getByText(TURNED_AWAY)).toBeVisible({ timeout: 20_000 });
+}
+
+/**
+ * A device signed out while its page was shut, opened again: it asks the server with the key it
+ * kept, and is back to pairing, and told why.
+ */
+async function turnedAwayWhenOpened(context: BrowserContext): Promise<void> {
+  const page = await context.newPage();
+  await page.goto("/");
   await expect(page.getByText(TURNED_AWAY)).toBeVisible({ timeout: 20_000 });
 }
 
@@ -207,9 +222,11 @@ test("N5: Sign out on a device of theirs signs it out, and it is turned away", a
 }) => {
   const { row, device, name, theirs, context } = await personWithADevice(page, browser);
   try {
+    // Shut, as a phone with the app closed: N4 has the page open when it is signed out.
+    await theirs.close();
     await device.getByRole("button", { name: `Sign out ${name}` }).click();
     await expect(row.getByTestId("person-no-devices")).toHaveText("No device signed in.");
-    await turnedAway(theirs);
+    await turnedAwayWhenOpened(context);
   } finally {
     await context.close();
   }
