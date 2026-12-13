@@ -39,13 +39,18 @@ export function closeOnLastSaid(
 }
 
 /**
- * Whether a summary says again what was said: word for word, or as its beginning cut short with an
- * ellipsis. The OpenCode, Hermes and ACP bridges cut a long answer's summary to 2,000 characters
- * and an ellipsis, so the room read a long answer twice, the second time stopping before its
- * tables (the OpenCode room, 17 October 2026).
+ * Whether a summary says again what was said: word for word, as its beginning cut short with an
+ * ellipsis, or whole with lines the message added after it. The OpenCode, Hermes and ACP bridges
+ * cut a long answer's summary to 2,000 characters and an ellipsis, so the room read a long answer
+ * twice, the second time stopping before its tables (the OpenCode room, 17 October 2026).
+ * Jacobian puts "Take over on your phone" and its note under the answer it posts, and not under
+ * the summary, so the room read that answer twice too (the India trip room, 12 December 2026).
  */
 function repeats(said: string, summary: string): boolean {
   if (said === summary) return true;
+  if (summary !== "" && said.startsWith(summary) && said.charAt(summary.length) === "\n") {
+    return true;
+  }
   const cut = summary.endsWith("…")
     ? summary.slice(0, -1)
     : summary.endsWith("...")

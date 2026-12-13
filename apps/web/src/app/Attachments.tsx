@@ -4,8 +4,8 @@
  * a grid of up to four with `+N` on the fourth, a video's tile its poster, a play mark and how long
  * it runs. Every tile opens the media viewer (ADR 0057), which has Download. A video the server
  * never measured is a card with no poster, which opens the viewer on it alone and keeps its
- * Download; a voice note is Play, its length and what was said, as the server wrote it down
- * (ADR 0054); anything else is a card with the name, the kind and the size, and a PDF shows its
+ * Download; a voice note is its sender's bubble, with Play, its spectrum, its length and what was
+ * said, as the server wrote it down (ADR 0054, ADR 0305); anything else is a card with the name, the kind and the size, and a PDF shows its
  * first page. A file downloads; a page a harness sent opens in a frame that reaches nothing (ADR
  * 0100), never on the app's own origin; a PDF opens in the same dialog, drawn by the browser's own
  * viewer (ADR 0125).
@@ -20,6 +20,7 @@
 import {
   type Attachment,
   aloneTile,
+  barsOf,
   formatBytes,
   formatDuration,
   inAlbum,
@@ -28,7 +29,7 @@ import {
   kindOf,
 } from "@chipschat/core";
 import { AttachmentChip, Icon } from "@chipschat/ui";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { FileService } from "./files.ts";
 import { opensInView, PageView } from "./PageView.tsx";
 import { download } from "./viewer/actions.ts";
@@ -40,11 +41,14 @@ export function Attachments({
   attachments,
   files,
   lineId,
+  under = false,
 }: {
   readonly attachments: readonly Attachment[];
   readonly files: FileService;
   /** The line these hang under: what the viewer's deck is built around, and *Open message* lands on. */
   readonly lineId: string;
+  /** They hang under the message's own bubble, its words: a voice note joins it (ADR 0305). */
+  readonly under?: boolean;
 }) {
   const album = attachments.filter(inAlbum);
   const others = attachments.filter((attachment) => !inAlbum(attachment));
@@ -68,11 +72,14 @@ export function Attachments({
           ))}
         </div>
       )}
-      {others.map((file) => {
+      {others.map((file, index) => {
         const kind = kindOf(file.mimeType);
         if (kind === "video")
           return <VideoCard key={file.id} attachment={file} files={files} lineId={lineId} />;
-        if (kind === "audio") return <VoiceCard key={file.id} attachment={file} files={files} />;
+        if (kind === "audio") {
+          const joined = under || album.length > 0 || index > 0;
+          return <VoiceCard key={file.id} attachment={file} files={files} joined={joined} />;
+        }
         return <FileCard key={file.id} attachment={file} files={files} />;
       })}
     </>
@@ -212,23 +219,49 @@ function VideoCard({
   );
 }
 
+/** How many bars a voice note's spectrum has on the web: its bubble is one width (ADR 0305). */
+const VOICE_BARS = 40;
+
 /**
- * A voice note (ADR 0054): Play, what it is and how long it runs, and under them what was said —
- * the words are what a glance at a room wants. The sound is fetched when Play is pressed, not when
- * the room is drawn, and then it is the browser's own player.
+ * A voice note, as the bubble of whoever sent it (ADR 0305, his A in
+ * `chips-notes/mocks/voice-note-bubble/voice-note-bubble.html`): the room's own bubble, so yours
+ * wears your field and anyone else's theirs. A round button that plays it, its spectrum lit as far
+ * as it has played, how long it runs (or how far it has got), and what was said under them in the
+ * bubble's own words' size. The spectrum is the note's loudness as the server measured it; a note
+ * from a server that did not measure is a plain line, never a made-up pattern. The sound is
+ * fetched when Play is pressed, not when the room is drawn, and plays in an `<audio>` the button
+ * drives; Download is the small arrow at the end of the row.
+ *
+ * Under something of the same message — its words, its photos, another note — its top corner on its
+ * side tucks in, as a run of one person's bubbles does.
  */
 function VoiceCard({
   attachment,
   files,
+  joined,
 }: {
   readonly attachment: Attachment;
   readonly files: FileService;
+  readonly joined: boolean;
 }) {
   const [source, setSource] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  const title = isVoiceNoteName(attachment.filename) ? "Voice note" : attachment.filename;
-  const play = async () => {
+  const [playing, setPlaying] = useState(false);
+  const [at, setAt] = useState(0);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const reach = useRef<HTMLSpanElement | null>(null);
+  const named = !isVoiceNoteName(attachment.filename);
+  const label = named ? attachment.filename : "voice note";
+  const length = attachment.durationMs;
+  useLit(playing, audio, reach, length);
+  const toggle = async () => {
     setProblem(undefined);
+    const player = audio.current;
+    if (player !== null && source !== undefined) {
+      if (player.paused) await player.play().catch(() => undefined);
+      else player.pause();
+      return;
+    }
     try {
       setSource(await files.file(attachment.id));
     } catch (failure) {
@@ -236,29 +269,50 @@ function VoiceCard({
     }
   };
   return (
-    <div className="voice-card" data-testid="voice-card">
-      {source === undefined ? (
-        <div className="voice-row">
-          <button
-            type="button"
-            className="voice-play"
-            onClick={() => void play()}
-            aria-label={`Play ${title}`}
-          >
-            <Icon name="play" size={14} />
-          </button>
-          <span className="voice-title">{title}</span>
-          {attachment.durationMs !== undefined && (
-            <span className="voice-duration">{formatDuration(attachment.durationMs)}</span>
-          )}
-        </div>
-      ) : (
+    <div className="bub voice-bub" data-joined={joined} data-testid="voice-card">
+      {named && <span className="voice-name">{attachment.filename}</span>}
+      <div className="voice-row">
+        <button
+          type="button"
+          className="voice-play"
+          onClick={() => void toggle()}
+          aria-label={`${playing ? "Pause" : "Play"} ${label}`}
+        >
+          <Icon name={playing ? "pause" : "play"} size={14} />
+        </button>
+        <span className="voice-spectrum" aria-hidden="true" data-testid="voice-spectrum">
+          <SpectrumRow waveform={attachment.waveform} lit={false} />
+          <span className="voice-reach" ref={reach}>
+            <SpectrumRow waveform={attachment.waveform} lit />
+          </span>
+        </span>
+        <span className="voice-duration">
+          {formatDuration(at > 0 || playing ? at : (length ?? 0))}
+        </span>
+        <button
+          type="button"
+          className="voice-download"
+          onClick={() => void download(files, attachment)}
+          aria-label={`Download ${attachment.filename}`}
+          title={`Download · ${formatBytes(attachment.byteSize)}`}
+        >
+          <Icon name="download" size={14} />
+        </button>
+      </div>
+      {source !== undefined && (
         // biome-ignore lint/a11y/useMediaCaption: what was said is written out under the player.
         <audio
-          className="voice-player"
+          ref={audio}
           src={source}
-          controls
           autoPlay
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(event) => setAt(Math.round(event.currentTarget.currentTime * 1000))}
+          onEnded={(event) => {
+            event.currentTarget.currentTime = 0;
+            setAt(0);
+            reach.current?.style.setProperty("--played", "0%");
+          }}
           onError={() =>
             setProblem("This browser cannot play this voice note. Download it to hear it.")
           }
@@ -275,19 +329,59 @@ function VoiceCard({
           {problem}
         </p>
       )}
-      <button
-        type="button"
-        className="file-card-open"
-        onClick={() => void download(files, attachment)}
-        aria-label={`Download ${attachment.filename}`}
-      >
-        <AttachmentChip
-          name={attachment.filename}
-          meta={formatBytes(attachment.byteSize)}
-          kind="audio"
-        />
-      </button>
     </div>
+  );
+}
+
+/**
+ * Keeps a voice note's lit bars as far as it has played, each frame while it plays (`--played` on
+ * the bright copy): `timeupdate` comes only four times a second, which steps rather than glides.
+ */
+function useLit(
+  playing: boolean,
+  audio: RefObject<HTMLAudioElement | null>,
+  reach: RefObject<HTMLSpanElement | null>,
+  length: number | undefined,
+): void {
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const step = () => {
+      const player = audio.current;
+      if (player !== null)
+        reach.current?.style.setProperty("--played", playedShare(player, length));
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, audio, reach, length]);
+}
+
+/** How much of a note has played, as a share of the spectrum's width. */
+function playedShare(player: HTMLAudioElement, length: number | undefined): string {
+  const total = Number.isFinite(player.duration) ? player.duration : (length ?? 0) / 1000;
+  return `${total > 0 ? Math.min(100, (player.currentTime / total) * 100) : 0}%`;
+}
+
+/**
+ * A voice note's spectrum, dim or lit: its levels fitted to the bubble's bars, each as tall as the
+ * loudest level it covers from a floor; or a plain line where the server measured none (ADR 0305).
+ */
+function SpectrumRow({
+  waveform,
+  lit,
+}: {
+  readonly waveform: readonly number[] | undefined;
+  readonly lit: boolean;
+}) {
+  if (waveform === undefined) return <span className="voice-line" data-lit={lit} />;
+  return (
+    <span className="voice-bars" data-lit={lit}>
+      {barsOf(waveform, VOICE_BARS).map((level, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place in the note
+        <i key={index} style={{ height: `${Math.round((0.14 + 0.86 * level) * 100)}%` }} />
+      ))}
+    </span>
   );
 }
 

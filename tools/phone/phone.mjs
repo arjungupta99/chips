@@ -63,7 +63,7 @@ import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import appConfig from "../../apps/mobile/app.config.js";
 import { configTime, prebuildNeeded } from "./android-plan.mjs";
-import { coreDeviceRowOf, deviceMeant, shipRoute } from "./devices.mjs";
+import { coreDeviceRowOf, developerModeIn, deviceMeant, shipRoute } from "./devices.mjs";
 import { nodeTrouble, STEADY_NODES, withNode } from "./node.mjs";
 import { devicesThatOpened } from "./opened.mjs";
 import { podsSandbox } from "./pods.mjs";
@@ -662,7 +662,7 @@ function developerModeOn(identifier) {
     "--device",
     identifier,
   ]).out;
-  return /developerModeStatus:\s*enabled/.test(details);
+  return developerModeIn(details);
 }
 
 function findDevice(wanted) {

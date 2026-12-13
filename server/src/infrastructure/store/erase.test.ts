@@ -118,6 +118,7 @@ async function upload(id: string, sha256: string, thumbnail: string | null = nul
       playable_mime_type: null,
       playable_note: null,
       transcript: null,
+      waveform: null,
       view_sha256: null,
       view_mime_type: null,
     })

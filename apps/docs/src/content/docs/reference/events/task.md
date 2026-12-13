@@ -51,6 +51,7 @@ Every event also carries the [envelope](/reference/envelope/).
 | `attachments[].height` | no | `number` | Pixels, for images and video. |
 | `attachments[].duration_ms` | no | `number` | Milliseconds, for audio and video. |
 | `attachments[].transcript` | no | `string` | What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. |
+| `attachments[].waveform` | no | `number[]` | How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. |
 | `attachments[].replaces` | no | `string` | The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. |
 | `link_to` | no | `string` | A lead space to link the lane into, besides the one the task is sent from: where the route card appears and the lane's news lands. It must be a space the lead is in; one it is not in is ignored. |
 | `home` | no | `string` | Where the lane lives, when the lead already has the room: one of its own spaces, for a lane between two spaces of one harness. The lead and the specialist must both be in it. Absent, the specialist's direct space with the person, opened if it has none. |

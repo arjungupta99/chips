@@ -45,6 +45,7 @@ Every event also carries the [envelope](/reference/envelope/).
 | `attachment.height` | no | `number` | Pixels, for images and video. |
 | `attachment.duration_ms` | no | `number` | Milliseconds, for audio and video. |
 | `attachment.transcript` | no | `string` | What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. |
+| `attachment.waveform` | no | `number[]` | How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. |
 | `attachment.replaces` | no | `string` | The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. |
 | `body` | no | `string` | The content, when the artifact is text. |
 | `language` | no | `string` | For code, the language to highlight. |

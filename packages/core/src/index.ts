@@ -321,6 +321,7 @@ export {
   ALONE_TILE_WIDTH,
   aloneTile,
   attachmentFromWire,
+  barsOf,
   fetchAttachment,
   fetchAttachmentBytes,
   fetchAttachmentWithType,

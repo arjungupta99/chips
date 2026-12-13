@@ -97,6 +97,15 @@ export type ParticipantRef = z.infer<typeof participantRef>;
 export const MAX_TRANSCRIPT_LENGTH = 50_000;
 
 /**
+ * How many loudness levels the server measures a voice note in (ADR 0305): the bars of its
+ * spectrum, which a client draws at whatever count fits its bubble.
+ */
+export const WAVEFORM_BARS = 64;
+
+/** The loudest a level of a voice note's waveform is: its peak, the others against it. */
+export const WAVEFORM_TOP = 100;
+
+/**
  * An attachment. Anything you can send a person you can send a harness, so this shape carries
  * files, images, video and voice notes alike (decision 10).
  */
@@ -124,6 +133,14 @@ export const attachment = z
       .optional()
       .describe(
         "What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out.",
+      ),
+    waveform: z
+      .array(z.int().min(0).max(WAVEFORM_TOP))
+      .min(1)
+      .max(WAVEFORM_BARS)
+      .optional()
+      .describe(
+        "How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured.",
       ),
     replaces: id("attachment")
       .optional()

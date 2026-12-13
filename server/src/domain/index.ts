@@ -172,6 +172,7 @@ export {
   SPEECH_SAMPLE_RATE,
   transcribeTimeoutMs,
   transcriptOf,
+  waveformOf,
 } from "./sound.js";
 export { scopedKey, unscopedKey } from "./space-key.js";
 export type { Playable, VideoStreams } from "./video.js";

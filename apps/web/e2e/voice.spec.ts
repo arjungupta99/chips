@@ -103,8 +103,8 @@ test("a voice note recorded in the browser reaches the harness as its sound and 
 
     // The room's card plays it in place, from the bytes the device fetched.
     const card = page.getByTestId("voice-card").last();
-    await expect(card).toContainText("Voice note", { timeout: 30_000 });
-    await card.getByRole("button", { name: "Play Voice note" }).click();
+    await expect(card.getByTestId("voice-spectrum")).toBeVisible({ timeout: 30_000 });
+    await card.getByRole("button", { name: "Play voice note" }).click();
     const player = card.getByTestId("voice-player");
     await expect(player).toHaveAttribute("src", /^blob:/);
     await expect

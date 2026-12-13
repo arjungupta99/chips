@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aloneTile,
   attachmentFromWire,
+  barsOf,
   fetchAttachment,
   fetchAttachmentBytes,
   fetchAttachmentWithType,
@@ -114,6 +115,27 @@ describe("what an attachment is", () => {
       durationMs: 8400,
       transcript: "Send Priya the receipt.",
     });
+  });
+
+  it("reads a voice note's waveform, and leaves out one that is not a list of levels (ADR 0305)", () => {
+    const wire = {
+      attachment_id: "att_3",
+      filename: "n.m4a",
+      mime_type: "audio/mp4",
+      byte_size: 9,
+    };
+    expect(attachmentFromWire({ ...wire, waveform: [0, 55, 100] }).waveform).toEqual([0, 55, 100]);
+    expect(attachmentFromWire({ ...wire, waveform: [] }).waveform).toBeUndefined();
+    expect(
+      attachmentFromWire({ ...wire, waveform: [0, 400] as unknown as number[] }).waveform,
+    ).toBeUndefined();
+  });
+
+  it("fits a waveform to a bubble's bars, each the loudest of what it covers", () => {
+    expect(barsOf([0, 100, 20, 40], 2)).toEqual([1, 0.4]);
+    expect(barsOf([10, 50], 4)).toEqual([0.1, 0.1, 0.5, 0.5]);
+    expect(barsOf(Array(64).fill(30), 30)).toEqual(Array(30).fill(0.3));
+    expect(barsOf([], 10)).toEqual([]);
   });
 
   it("reads the wire's shape", () => {

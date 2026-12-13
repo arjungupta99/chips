@@ -425,7 +425,13 @@ function Message(props: LineProps) {
               breaking={breaking.drawn}
             />
           </Hold>
-          <Hanging line={line} files={props.files} mine={mine} breaking={breaking.drawn} />
+          <Hanging
+            line={line}
+            files={props.files}
+            mine={mine}
+            under={bubbleAbove(line, props.reply)}
+            breaking={breaking.drawn}
+          />
           {line.text === "" && line.deleted !== true && props.reply === undefined
             ? pageStamp
             : null}
@@ -790,16 +796,27 @@ function rowsFor(
   return rows;
 }
 
+/**
+ * Whether a message's bubble stands over what hangs off it: its words, or the card of what it
+ * replies to. A message of files alone has none, and its first voice note stands on its own.
+ */
+function bubbleAbove(line: LineModel, reply: unknown): boolean {
+  return line.text !== "" || reply !== undefined;
+}
+
 /** What hangs off a bubble — its photos, its files — and, as the bubble breaks, fades with it. */
 function Hanging({
   line,
   files,
   mine,
+  under,
   breaking,
 }: {
   readonly line: LineModel;
   readonly files: FileService | undefined;
   readonly mine: boolean;
+  /** The message's bubble stands over them: its words, or the card of what it replies to. */
+  readonly under: boolean;
   readonly breaking: Breaking | undefined;
 }) {
   if (line.attachments === undefined) return null;
@@ -813,6 +830,7 @@ function Hanging({
           lineId={line.id}
           lineKey={line.key}
           mine={mine}
+          under={under}
         />
         {breaking === undefined ? null : <Veil backwards={breaking.crumbling.backwards} />}
       </View>

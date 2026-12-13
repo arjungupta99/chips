@@ -1,5 +1,6 @@
 /** The Kysely adapter for the uploads registry: one row per upload, slot or stored. */
 
+import { WAVEFORM_BARS, WAVEFORM_TOP } from "@chipschat/protocol";
 import type { Kysely } from "kysely";
 import type {
   PlayableState,
@@ -11,9 +12,29 @@ import type { Database, UploadsTable } from "../db/schema.js";
 
 const PLAYABLE_STATES: readonly string[] = ["pending", "done", "skipped", "failed"];
 
+/**
+ * A voice note's levels as the column keeps them (ADR 0305): a JSON list, read back only when it is
+ * one the protocol carries, so a row written wrong is a note with no spectrum rather than a refusal.
+ */
+function waveformOf(column: string | null): readonly number[] | null {
+  if (column === null) return null;
+  try {
+    const levels: unknown = JSON.parse(column);
+    const fits =
+      Array.isArray(levels) &&
+      levels.length > 0 &&
+      levels.length <= WAVEFORM_BARS &&
+      levels.every((level) => Number.isInteger(level) && level >= 0 && level <= WAVEFORM_TOP);
+    return fits ? (levels as number[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 function toRow(row: UploadsTable): UploadRow {
   return {
     ...row,
+    waveform: waveformOf(row.waveform),
     state: row.state === "stored" ? "stored" : "slot",
     keep_metadata: row.keep_metadata === 1,
     playable_state: PLAYABLE_STATES.includes(row.playable_state ?? "")
@@ -54,6 +75,7 @@ export function createUploadsRegistry(db: Kysely<Database>): UploadsRegistry {
           playable_mime_type: null,
           playable_note: null,
           transcript: null,
+          waveform: null,
           view_sha256: null,
           view_mime_type: null,
         })
@@ -73,7 +95,11 @@ export function createUploadsRegistry(db: Kysely<Database>): UploadsRegistry {
     async stored(workspaceId, id, facts: StoredFacts) {
       await db
         .updateTable("uploads")
-        .set({ ...facts, state: "stored" })
+        .set({
+          ...facts,
+          waveform: facts.waveform === null ? null : JSON.stringify(facts.waveform),
+          state: "stored",
+        })
         .where("workspace_id", "=", workspaceId)
         .where("id", "=", id)
         .execute();

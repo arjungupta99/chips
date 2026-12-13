@@ -339,6 +339,8 @@ export interface MessagePost {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
   }[];
@@ -604,6 +606,8 @@ export interface ArtifactCreate {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
   };
@@ -756,6 +760,8 @@ export interface Task {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
   }[];
@@ -1210,6 +1216,8 @@ export interface MessageNew {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
     /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -1335,6 +1343,8 @@ export interface MessageNew {
       duration_ms?: number;
       /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
       transcript?: string;
+      /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+      waveform?: number[];
       /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
       replaces?: string;
       /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -1629,6 +1639,8 @@ export interface MessageOverheard {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
     /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -1754,6 +1766,8 @@ export interface MessageOverheard {
       duration_ms?: number;
       /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
       transcript?: string;
+      /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+      waveform?: number[];
       /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
       replaces?: string;
       /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -1858,6 +1872,8 @@ export interface RunRequested {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
     /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -2324,6 +2340,8 @@ export interface LaneUpdated {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
     /** A signed URL, bound to the requesting token: fetch it with that token as the bearer, since the URL alone is refused. */
@@ -3161,6 +3179,8 @@ export interface MessageHeld {
     duration_ms?: number;
     /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). Machine-heard: the person's words as best the server could make them out. */
     transcript?: string;
+    /** How loud a voice note is along its length, for the spectrum its bubble draws (ADR 0305): up to 64 levels from 0 to 100, start to end, each against the note's loudest moment. Measured by the server when the note arrived; absent for anything else, and from a Chips before it measured. */
+    waveform?: number[];
     /** The version of the room's file of this name that this one was made from (ADR 0099), from the post's `replaces`. Filled in by Chips; a value the sender writes is replaced. */
     replaces?: string;
   }[];

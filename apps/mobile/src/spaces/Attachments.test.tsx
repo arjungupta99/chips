@@ -437,7 +437,8 @@ describe("a message's files on the phone", () => {
         }}
       />,
     );
-    expect(screen.getByText("Voice note")).toBeTruthy();
+    // A voice note says nothing of what it is: the bubble says that (ADR 0305).
+    expect(screen.queryByText("Voice note")).toBeNull();
     expect(screen.getByText("0:08")).toBeTruthy();
     expect(screen.getByTestId("transcript-att_6")).toHaveTextContent(
       "Send Priya the receipt from the hardware store.",
@@ -445,18 +446,67 @@ describe("a message's files on the phone", () => {
     // Nothing is fetched until somebody wants to hear it.
     expect(fetched).toEqual([]);
 
-    await userEvent.press(screen.getByRole("button", { name: "Play Voice note" }));
+    await userEvent.press(screen.getByRole("button", { name: "Play voice note" }));
     await waitFor(() => expect(screen.getByTestId("voice-player")).toBeTruthy());
     expect(fetched).toEqual(["att_6"]);
     const { player } = audio as unknown as { player: { play: jest.Mock } };
     await waitFor(() => expect(player.play).toHaveBeenCalled());
   });
 
+  it("draws a voice note's spectrum from its levels, and a plain line where it has none (ADR 0305)", async () => {
+    await render(
+      <Attachments
+        attachments={[{ ...VOICE, waveform: [0, 30, 100, 60, 10] }]}
+        files={fakeFiles()}
+      />,
+    );
+    // The spectrum is hidden from a screen reader: its length and its words say the note.
+    const hidden = { includeHiddenElements: true };
+    const spectrum = screen.getByTestId("spectrum-att_6", hidden);
+    await act(async () =>
+      spectrum.props["onLayout"]({ nativeEvent: { layout: { width: 99, height: 26 } } }),
+    );
+    // Five points a bar: twenty bars in 99 points, dim and lit, and nothing lit before it plays.
+    const [dim, lit] = screen.getAllByTestId("spectrum-bars", hidden);
+    expect(dim?.children).toHaveLength(20);
+    expect(lit?.children).toHaveLength(20);
+    expect(screen.getByTestId("voice-played", hidden).props["accessibilityValue"]).toEqual({
+      now: 0,
+    });
+
+    await render(<Attachments attachments={[VOICE]} files={fakeFiles()} />);
+    const plain = screen.getByTestId("spectrum-att_6", hidden);
+    await act(async () =>
+      plain.props["onLayout"]({ nativeEvent: { layout: { width: 99, height: 26 } } }),
+    );
+    expect(screen.getAllByTestId("spectrum-line", hidden)).toHaveLength(2);
+    expect(screen.queryByTestId("spectrum-bars", hidden)).toBeNull();
+  });
+
+  it("names sound that is not a voice note, and joins a note to what it hangs under", async () => {
+    await render(
+      <Attachments
+        attachments={[{ ...VOICE, id: "att_7", filename: "interview.m4a" }, VOICE]}
+        files={fakeFiles()}
+        mine
+        under
+      />,
+    );
+    expect(screen.getByText("interview.m4a")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play interview.m4a" })).toBeTruthy();
+    for (const id of ["att_7", "att_6"]) {
+      expect(StyleSheet.flatten(screen.getByTestId(`voice-${id}`).props["style"])).toMatchObject({
+        alignSelf: "flex-end",
+        borderTopRightRadius: 5,
+      });
+    }
+  });
+
   it("hands a voice note to the share sheet on a build that cannot play it, and keeps its words", async () => {
     jest.mocked(hasAudio).mockReturnValueOnce(false);
     const files = fakeFiles();
     await render(<Attachments attachments={[VOICE]} files={files} />);
-    await userEvent.press(screen.getByRole("button", { name: "Play Voice note" }));
+    await userEvent.press(screen.getByRole("button", { name: "Play voice note" }));
     await waitFor(() => expect(files.previewed).toEqual(["voice-note-0913-1142.m4a"]));
     expect(screen.queryByTestId("voice-player")).toBeNull();
     expect(screen.getByTestId("transcript-att_6")).toBeTruthy();

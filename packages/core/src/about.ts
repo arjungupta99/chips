@@ -31,6 +31,20 @@ export interface Release {
  */
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.6.0",
+    date: "2026-12-12",
+    line: "Hold the message field to record a voice note, and a voice note shows as its sender's bubble.",
+    changes: [
+      "On the iPhone and iPad, hold the empty message field to record a voice note, and let go to send it. To throw it away, drag off the field until it turns red, then let go.",
+      "A voice note shows as its sender's bubble, with Play, a spectrum that lights up as it plays, its length and its words. On the web and Chips for Mac it has a download button too.",
+      "An agent's answer with a note added after it no longer shows twice.",
+      "Scrolling a space on the iPhone and iPad is smoother.",
+      "Chips for Mac reconnects after the server restarts, even while its window is out of sight.",
+    ],
+    needsComputer: "A voice note's spectrum",
+    dot: true,
+  },
+  {
     version: "1.5.1",
     date: "2026-12-08",
     line: "Search opens with the keyboard down, so your recent searches show.",

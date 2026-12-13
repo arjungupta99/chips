@@ -103,8 +103,11 @@ test("a voice note reaches the harness as its sound and its words", async ({ pag
     expect(sound.status).toBe(200);
     expect(sound.headers.get("content-type")).toBe("audio/webm");
 
+    // The sender's bubble (ADR 0305): Play, the spectrum and the note's length, with no name.
     const card = page.locator('[data-testid^="voice-att_"]').last();
-    await expect(card).toContainText("Voice note", { timeout: 30_000 });
+    await expect(card.locator('[data-testid^="spectrum-att_"]')).toBeVisible({ timeout: 30_000 });
+    await expect(card.getByRole("button", { name: "Play voice note" })).toBeVisible();
+    await expect(card).toContainText(/0:0\d/);
     if (said !== undefined && process.env["CHIPS_WHISPER_MODEL"] !== undefined) {
       expect(note?.transcript).toMatch(/receipt/i);
       await expect(card).toContainText(/receipt/i);

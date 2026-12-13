@@ -109,6 +109,8 @@ export interface HeardSound {
   readonly transcript?: string | undefined;
   /** Why there is no transcript, for the log. */
   readonly note?: string | undefined;
+  /** How loud it is along its length (ADR 0305): whenever it could be decoded. */
+  readonly waveform?: readonly number[] | undefined;
 }
 
 /** What the server does to sound, in processes of their own under limits (ADR 0054). */
@@ -150,6 +152,8 @@ export interface UploadRow {
   readonly playable_note: string | null;
   /** What was said in a voice note, as the server heard it (ADR 0054). */
   readonly transcript: string | null;
+  /** How loud a voice note is along its length, as the server measured it (ADR 0305). */
+  readonly waveform: readonly number[] | null;
   /** The copy a viewer shows: a photo, or a video's poster, at 2,048 pixels at most (ADR 0058). */
   readonly view_sha256: string | null;
   readonly view_mime_type: string | null;
@@ -173,6 +177,7 @@ export interface StoredFacts {
   readonly playable_state: PlayableState | null;
   readonly playable_how: "remux" | "transcode" | null;
   readonly transcript: string | null;
+  readonly waveform: readonly number[] | null;
   readonly view_sha256: string | null;
   readonly view_mime_type: string | null;
 }

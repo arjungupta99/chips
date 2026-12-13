@@ -47,7 +47,12 @@ import type { Directory } from "@chipschat/core";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
-import { Gesture, GestureDetector, type PanGesture } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  type GestureType,
+  type PanGesture,
+} from "react-native-gesture-handler";
 import Animated, {
   type AnimatedRef,
   Easing,
@@ -373,16 +378,26 @@ export function FaceSlideOn({
  * The rest of the field, which a finger drags up out of to raise the column: its one child is the
  * field's own view, which the pan goes on as it is. Not on the web target, film or not, where a drag
  * in the words is the browser's and the faces are the way to the column.
+ *
+ * A hold that records a voice note (`useHold.ts`, ADR 0304) goes on the same view, first: the drag
+ * up waits for it to fail, which it does the moment the finger moves, and a hold that starts is
+ * the finger's from then on, so dragging up while it records raises nothing.
  */
 export function FieldSlideOn({
   slide,
+  hold,
   children,
 }: {
   readonly slide: FaceSlide;
+  readonly hold?: GestureType | undefined;
   readonly children: ReactElement;
 }) {
+  const gesture = useMemo(
+    () => (hold === undefined ? slide.out : Gesture.Exclusive(hold, slide.out)),
+    [hold, slide.out],
+  );
   if (Platform.OS === "web") return children;
-  return <GestureDetector gesture={slide.out}>{children}</GestureDetector>;
+  return <GestureDetector gesture={gesture}>{children}</GestureDetector>;
 }
 
 /**

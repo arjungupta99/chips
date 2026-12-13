@@ -76,3 +76,28 @@ has 12 MB. The stretch is a constant, so it adds no measuring and no layout, and
 any bubble, so a phone turned on its side cannot leave the picture short (331facf2). The colours
 are CoreGraphics's own, to within one level in 255: the dither that ran along each row is now
 the same across it.
+
+## Addendum, 12 December 2026: the scroll moves the field by the native driver
+
+Arjun saw frames drop as India trip 2026 scrolled on his iPhone. Sampled on the simulator over a copy
+of the room, the main thread was 50 to 62 per cent busy while it scrolled, and 33 with no field at
+all. A transform Reanimated writes is still a commit of the room's shadow tree (its synchronous props
+stay off, ADR 0181), and every commit sets the list walking every view it holds
+(`updateClippedSubviewsWithClipRect`). With one of his bubbles near the glass, that was every scroll
+frame. Neither the voice note's spectrum nor its field made a difference; the field on every bubble
+of his did.
+
+A bubble's field is fixed to the glass, so between measurements it moves by the scroll alone.
+`DrivenSample` (`ScrollColours.tsx`) measures as before, but tells the field once where it stands at
+offset nought, and React Native's native driver adds the list's scroll to that on the UI thread
+(`attachNativeEvent` on the list's `onScroll`), setting the view's transform outside the shadow tree.
+While the list moves, only a bubble coming near the glass is measured. A measurement taken as a scroll
+event arrives shows the offset of the event before (the shadow tree hears of an offset a scroll
+behind), so it is read against that one. Once the list is still, every bubble near the glass is
+measured again and told again if it moved.
+
+The colours are where they were, to the pixel, at rest and after a drag. On the simulator the main
+thread is 39 to 44 per cent busy while the room scrolls; the native driver's own share is under 2.
+The web keeps the measured field (`MeasuredSample`), having no native driver. What is left is the walk
+React's own commits set off as the list draws the rows coming near, about 15 per cent, which
+React Native's view culling would take away; that needs a native build, and is measured apart.

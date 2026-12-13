@@ -5,6 +5,7 @@ import {
   SPEECH_SAMPLE_RATE,
   transcribeTimeoutMs,
   transcriptOf,
+  waveformOf,
 } from "./sound.js";
 
 /** A tone at a level in dB below full scale, for a length, at the speech rate. */
@@ -34,6 +35,12 @@ describe("whether anyone spoke in a voice note (ADR 0054)", () => {
     expect(hasVoice(tone(-12, 2))).toBe(true);
     expect(hasVoice(new Int16Array(SPEECH_SAMPLE_RATE * 8))).toBe(false);
     expect(hasVoice(tone(-60, 8))).toBe(false);
+  });
+
+  it("hears a quiet voice, and not a room heard from the pocket, however long", () => {
+    // A tone's loudness is three decibels under its peak.
+    expect(hasVoice(tone(-34, 1))).toBe(true);
+    expect(hasVoice(tone(-40, 8))).toBe(false);
   });
 
   it("wants a quarter of a second of it, so a tap in a pocket is not a word", () => {
@@ -66,6 +73,29 @@ describe("what is kept of what whisper wrote", () => {
   it("keeps a word in any script", () => {
     expect(transcriptOf([" नमस्ते स्काउट"])).toBe("नमस्ते स्काउट");
     expect(transcriptOf([" 42"])).toBe("42");
+  });
+});
+
+describe("a voice note's waveform (ADR 0305)", () => {
+  it("measures 64 levels, the loudest at 100 and each quieter one under it by its decibels", () => {
+    const levels = waveformOf(joined(tone(-6, 1), tone(-26, 1))) ?? [];
+    expect(levels).toHaveLength(64);
+    expect(levels.slice(0, 31).every((level) => level === 100)).toBe(true);
+    // Twenty decibels under the loudest, of the forty a bar shows: half way.
+    expect(levels.slice(33)).toEqual(Array(31).fill(50));
+  });
+
+  it("puts silence and anything forty decibels under the loudest on the floor", () => {
+    const levels =
+      waveformOf(joined(tone(-6, 1), new Int16Array(SPEECH_SAMPLE_RATE), tone(-60, 1))) ?? [];
+    expect(levels.slice(0, 20).every((level) => level === 100)).toBe(true);
+    expect(levels.slice(22).every((level) => level === 0)).toBe(true);
+  });
+
+  it("draws silence as silence, and a note too short for 64 bars with fewer", () => {
+    expect(waveformOf(new Int16Array(SPEECH_SAMPLE_RATE))).toEqual(Array(64).fill(0));
+    expect(waveformOf(tone(-6, 0.02))).toHaveLength(20);
+    expect(waveformOf(new Int16Array(4))).toBeUndefined();
   });
 });
 

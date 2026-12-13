@@ -20,7 +20,7 @@ import {
 import * as audio from "expo-audio";
 import * as Haptics from "expo-haptics";
 import type { ImageRef } from "expo-image";
-import { StyleSheet } from "react-native";
+import { StyleSheet, TextInput } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { fakeStore } from "../testing/fixtures";
 import { light, TEXT } from "../ui/tokens";
@@ -812,5 +812,250 @@ describe("what a send takes off with", () => {
       { attachmentId: "att_f1", uri: "file:///thumbs/att_f1.webp", thumb: chip },
       { attachmentId: "att_f2", uri: "file:///tmp/holiday.png", thumb: null },
     ]);
+  });
+});
+
+describe("holding the field to record a voice note (ADR 0304)", () => {
+  interface HoldTold {
+    readonly enabled: boolean;
+    readonly onDown: () => void;
+    readonly onLeft: () => void;
+    readonly onStart: () => void;
+    readonly onOff: (off: boolean) => void;
+    readonly onEnd: (sends: boolean) => void;
+  }
+  const told = () => (globalThis as unknown as { hold: HoldTold }).hold;
+  const recorder = (
+    audio as unknown as {
+      recorder: {
+        record: jest.Mock;
+        stop: jest.Mock;
+        prepareToRecordAsync: jest.Mock;
+        durationMillis: number;
+        uri: string | null;
+      };
+    }
+  ).recorder;
+  beforeEach(() => {
+    recorder.record.mockClear();
+    recorder.stop.mockClear();
+    recorder.prepareToRecordAsync.mockClear();
+    recorder.durationMillis = 0;
+  });
+
+  /** A hold that records for `ms` and lets go: on the pill, which sends, or off it. */
+  async function holdFor(ms: number, sends = true) {
+    await act(async () => told().onStart());
+    await waitFor(() => expect(recorder.record).toHaveBeenCalled());
+    recorder.durationMillis = ms;
+    await act(async () => told().onEnd(sends));
+    await waitFor(() => expect(recorder.stop).toHaveBeenCalled());
+  }
+
+  function slowFiles() {
+    const uploads: Array<(attachment: Attachment) => void> = [];
+    const fails: Array<(error: Error) => void> = [];
+    const uploaded: Picked[] = [];
+    const files: FileService = {
+      ...fakeFiles(),
+      upload: (picked) => {
+        uploaded.push(picked);
+        return new Promise((resolve, reject) => {
+          uploads.push(resolve);
+          fails.push(reject);
+        });
+      },
+    };
+    return { files, uploads, fails, uploaded };
+  }
+
+  const NOTE: Attachment = {
+    id: "att_1",
+    filename: "voice-note.m4a",
+    mimeType: "audio/mp4",
+    byteSize: 40_000,
+    durationMs: 4000,
+    transcript: "Running ten minutes late.",
+  };
+
+  it("holds an empty field to record, lets go on the pill, and sends the note once it is in", async () => {
+    const { files, uploads, uploaded } = slowFiles();
+    const { store, element } = composer(files);
+    await render(element);
+    expect(told().enabled).toBe(true);
+
+    await holdFor(4000);
+    // Recording stopped and staged, but held in the field rather than shown as a chip.
+    expect(uploaded).toEqual([
+      expect.objectContaining({ mimeType: "audio/mp4", uri: "file:///cache/recording-1.m4a" }),
+    ]);
+    expect(screen.getByTestId("hold-phase")).toHaveTextContent("send");
+    expect(screen.queryByTestId("staged")).toBeNull();
+    expect(store.calls).toEqual([]);
+
+    await act(async () => uploads[0]?.(NOTE));
+    await waitFor(() =>
+      expect(store.calls).toEqual([
+        {
+          name: "send",
+          args: {
+            spaceId: "sp_1",
+            text: "",
+            attachments: [expect.objectContaining({ id: "att_1" })],
+          },
+        },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(screen.queryByTestId("staged")).toBeNull();
+  });
+
+  it("gets the recorder ready while a finger rests, and records nothing for one that leaves", async () => {
+    const { files, uploaded } = slowFiles();
+    const { element } = composer(files);
+    await render(element);
+    await act(async () => told().onDown());
+    await waitFor(() => expect(recorder.prepareToRecordAsync).toHaveBeenCalled());
+    expect(recorder.record).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("hold-pill")).toBeNull();
+    await act(async () => told().onLeft());
+    expect(recorder.record).not.toHaveBeenCalled();
+    expect(uploaded).toEqual([]);
+    // The field holds again afterwards, from ready to recording at once.
+    await act(async () => told().onDown());
+    await waitFor(() => expect(recorder.prepareToRecordAsync).toHaveBeenCalledTimes(2));
+    await act(async () => told().onStart());
+    await waitFor(() => expect(recorder.record).toHaveBeenCalled());
+    expect(screen.getByTestId("hold-phase")).toHaveTextContent("rec");
+  });
+
+  it("throws the note away when dragged off the pill and let go, however long it ran", async () => {
+    const { files, uploaded } = slowFiles();
+    const { store, element } = composer(files);
+    await render(element);
+    await holdFor(3000, false);
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(uploaded).toEqual([]);
+    expect(store.calls).toEqual([]);
+  });
+
+  it("keeps the keys down under a hold: the words take no taps, and its letting go is no tap", async () => {
+    const { files } = slowFiles();
+    const { element } = composer(files);
+    await render(element);
+    expect(screen.getByTestId("composer").props["editable"]).toBe(true);
+    await act(async () => told().onDown());
+    await act(async () => told().onStart());
+    await waitFor(() => expect(recorder.record).toHaveBeenCalled());
+    expect(screen.getByTestId("composer").props["editable"]).toBe(false);
+    // React Native's own stand-in for the field keeps its focus as one mock on its prototype.
+    const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+    focus.mockClear();
+    await act(async () => told().onEnd(false));
+    await act(async () => fireEvent.press(screen.getByTestId("composer-field")));
+    expect(focus).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(screen.getByTestId("composer").props["editable"]).toBe(true);
+    // The next tap on the field is a tap.
+    await act(async () => told().onDown());
+    await act(async () => told().onLeft());
+    await act(async () => fireEvent.press(screen.getByTestId("composer-field")));
+    expect(focus).toHaveBeenCalled();
+  });
+
+  it("throws the note away if the field takes the keys while it records, rather than send it", async () => {
+    const { files, uploaded } = slowFiles();
+    const { store, element } = composer(files);
+    await render(element);
+    await act(async () => told().onStart());
+    await waitFor(() => expect(recorder.record).toHaveBeenCalled());
+    recorder.durationMillis = 4000;
+    // Straight to the field's own handler: on the phone the focus can land before the words stop
+    // taking taps, which the testing library's events, kept from a field that takes none, cannot.
+    const { onFocus } = screen.getByTestId("composer").props as { onFocus: () => void };
+    await act(async () => onFocus());
+    await waitFor(() => expect(recorder.stop).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    // The finger letting go afterwards sends nothing either.
+    await act(async () => told().onEnd(true));
+    expect(uploaded).toEqual([]);
+    expect(store.calls).toEqual([]);
+  });
+
+  it("starts no hold while the field has the keys, nor one whose keys came up as it rested", async () => {
+    const { files, uploaded } = slowFiles();
+    const { element } = composer(files);
+    await render(element);
+    await act(async () => fireEvent(screen.getByTestId("composer"), "focus"));
+    expect(told().enabled).toBe(false);
+    // A finger that landed as the keys came up, and rested long enough.
+    await act(async () => told().onDown());
+    await act(async () => told().onStart());
+    await act(async () => told().onEnd(true));
+    expect(recorder.record).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("hold-pill")).toBeNull();
+    expect(uploaded).toEqual([]);
+    await act(async () => fireEvent(screen.getByTestId("composer"), "blur"));
+    expect(told().enabled).toBe(true);
+  });
+
+  it("takes a hold too short to be a note for a tap, and says nothing", async () => {
+    const { files, uploaded } = slowFiles();
+    const { element } = composer(files);
+    await render(element);
+    await holdFor(200);
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(screen.queryByTestId("composer-notice")).toBeNull();
+    expect(screen.queryByText("Hold to record a voice note.")).toBeNull();
+    expect(uploaded).toEqual([]);
+  });
+
+  it("leaves a note whose upload failed as a chip, to try again", async () => {
+    const { files, fails } = slowFiles();
+    const { store, element } = composer(files);
+    await render(element);
+    await holdFor(4000);
+    await act(async () => fails[0]?.(new Error("The network went away")));
+    expect(await screen.findByTestId("staged")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(store.calls).toEqual([]);
+  });
+
+  it("takes a held note back with its ×, and sends nothing", async () => {
+    const { files, uploads } = slowFiles();
+    const { store, element } = composer(files);
+    await render(element);
+    await holdFor(4000);
+    await userEvent.press(screen.getByRole("button", { name: "Don't send" }));
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    await act(async () => uploads[0]?.(NOTE));
+    expect(store.calls).toEqual([]);
+    expect(screen.queryByTestId("staged")).toBeNull();
+  });
+
+  it("asks for the microphone on the first hold, and records nothing that time", async () => {
+    jest
+      .mocked(audio.getRecordingPermissionsAsync)
+      .mockResolvedValueOnce({ granted: false, canAskAgain: true } as never);
+    const { files, uploaded } = slowFiles();
+    const { element } = composer(files);
+    await render(element);
+    await act(async () => told().onStart());
+    expect(await screen.findByText("Hold the field again to record.")).toBeTruthy();
+    await act(async () => told().onEnd(false));
+    await waitFor(() => expect(screen.queryByTestId("hold-pill")).toBeNull());
+    expect(recorder.record).not.toHaveBeenCalled();
+    expect(uploaded).toEqual([]);
+  });
+
+  it("is not there with words in the field, or with nowhere to keep a file", async () => {
+    const { element } = composer(fakeFiles());
+    await render(element);
+    await userEvent.type(screen.getByTestId("composer"), "hi");
+    expect(told().enabled).toBe(false);
+
+    const bare = composer(undefined);
+    await render(bare.element);
+    expect(told().enabled).toBe(false);
   });
 });

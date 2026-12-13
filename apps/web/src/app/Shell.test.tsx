@@ -2944,17 +2944,49 @@ describe("attachments (M1.5)", () => {
     );
   });
 
+  it("draws a voice note's spectrum from its levels, joined under its words (ADR 0305)", async () => {
+    renderShell([
+      ...opened(),
+      fixture("message.post", 20, {
+        text: "Here's the plan",
+        attachments: [{ ...VOICE, waveform: [0, 50, 100] }],
+      }),
+    ]);
+    const card = await screen.findByTestId("voice-card");
+    expect(card.getAttribute("data-joined")).toBe("true");
+    const spectrum = within(card).getByTestId("voice-spectrum");
+    // Forty bars, dim and lit, each as tall as the loudest level it covers, from its floor.
+    const [dim, lit] = Array.from(spectrum.querySelectorAll<HTMLElement>(".voice-bars"));
+    if (dim === undefined || lit === undefined) throw new Error("no spectrum drawn");
+    expect(dim.children).toHaveLength(40);
+    expect(lit.children).toHaveLength(40);
+    expect((dim.children[0] as HTMLElement).style.height).toBe("14%");
+    expect((dim.children[39] as HTMLElement).style.height).toBe("100%");
+    expect(spectrum.querySelector(".voice-line")).toBeNull();
+  });
+
+  it("draws a plain line for a voice note with no spectrum, standing alone", async () => {
+    renderShell([...opened(), fixture("message.post", 20, { text: "", attachments: [VOICE] })]);
+    const card = await screen.findByTestId("voice-card");
+    expect(card.getAttribute("data-joined")).toBe("false");
+    expect(within(card).getByTestId("voice-spectrum").querySelectorAll(".voice-line")).toHaveLength(
+      2,
+    );
+  });
+
   it("shows a voice note's words, and plays the sound in place when asked (ADR 0054)", async () => {
     renderShell([...opened(), fixture("message.post", 20, { attachments: [VOICE] })]);
     const card = await screen.findByTestId("voice-card");
-    expect(within(card).getByText("Voice note")).toBeDefined();
+    // The bubble says it is a voice note; it does not say so in words (ADR 0305).
+    expect(within(card).queryByText("Voice note")).toBeNull();
+    expect(card.classList.contains("bub")).toBe(true);
     expect(within(card).getByText("0:08")).toBeDefined();
     expect(within(card).getByTestId("voice-transcript").textContent).toBe(
       "Send Priya the receipt from the hardware store.",
     );
     expect(within(card).queryByTestId("voice-player")).toBeNull();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Play Voice note" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Play voice note" }));
     const player = await within(card).findByTestId("voice-player");
     expect(player.getAttribute("src")).toBe("blob:file-att_01K4ZQPX000000000000000035");
     // The words stay under the player.

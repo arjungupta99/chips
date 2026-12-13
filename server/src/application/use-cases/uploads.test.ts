@@ -68,6 +68,7 @@ function harness(
         playable_mime_type: null,
         playable_note: null,
         transcript: null,
+        waveform: null,
         view_sha256: null,
         view_mime_type: null,
       });
@@ -335,6 +336,7 @@ describe("an upload", () => {
       playable_mime_type: null,
       playable_note: null,
       transcript: null,
+      waveform: null,
       view_sha256: null,
       view_mime_type: null,
     };
@@ -764,6 +766,21 @@ describe("a voice note (ADR 0054)", () => {
     expect(h.rows.get(id)).toMatchObject({ transcript: "Book the train for Tuesday." });
     expect(h.blobs.get(sha(M4A))).toEqual(M4A);
     expect(h.queued.count).toBe(0);
+  });
+
+  it("keeps a voice note's waveform on its row and its attachment (ADR 0305)", async () => {
+    const waveform = [0, 40, 100, 62, 8];
+    const h = harness({ sounds: hearing({ durationMs: 2000, transcript: "Yes.", waveform }) });
+    const { id, attachment } = await keep(h, "voice-note.m4a", M4A);
+    expect(attachment.waveform).toEqual(waveform);
+    expect(h.rows.get(id)?.waveform).toEqual(waveform);
+  });
+
+  it("keeps sound that could not be measured with no waveform", async () => {
+    const h = harness({ sounds: hearing({ durationMs: 2000, note: "not decoded" }) });
+    const { id, attachment } = await keep(h, "voice-note.m4a", M4A);
+    expect(attachment.waveform).toBeUndefined();
+    expect(h.rows.get(id)?.waveform).toBeNull();
   });
 
   it("keeps sound nobody spoke in with its length and no transcript", async () => {

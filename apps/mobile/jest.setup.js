@@ -650,6 +650,7 @@ jest.mock("expo-audio", () => {
     player,
     RecordingPresets: { HIGH_QUALITY: { extension: ".m4a" } },
     requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: true })),
+    getRecordingPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
     setAudioModeAsync: jest.fn(async () => undefined),
     useAudioRecorder: () => recorder,
     useAudioRecorderState: () => ({ isRecording: false, durationMillis: recorder.durationMillis }),
@@ -1087,6 +1088,62 @@ jest.mock("./src/spaces/FaceColumn", () => ({
   FieldSlideOn: ({ children }) => children,
   FaceColumn: () => null,
 }));
+
+/*
+ * Hold the field to record a voice note (ADR 0304): the hold is a pan on the UI thread, so what the
+ * field tells it is kept on `global.hold`, and a test starts and ends a hold as the pan would
+ * (`onStart`, `onEnd`). The pill is a view that says which phase it shows, with its ×, and goes as
+ * soon as it would start to leave.
+ */
+jest.mock("./src/spaces/useHold", () => ({
+  __esModule: true,
+  useHold: (told) => {
+    global.hold = told;
+    return {
+      gesture: undefined,
+      off: { value: false },
+      onLayout: () => undefined,
+      spread: { value: 0 },
+    };
+  },
+}));
+// The spectrum's lit box is a Reanimated width: what stands in says how far it reaches.
+jest.mock("./src/spaces/VoiceMotion", () => {
+  const react = require("react");
+  const { View } = require("react-native");
+  return {
+    PlayedReach: ({ played, children }) =>
+      react.createElement(
+        View,
+        { testID: "voice-played", accessibilityValue: { now: played } },
+        children,
+      ),
+  };
+});
+
+jest.mock("./src/spaces/HoldMotion", () => {
+  const react = require("react");
+  const { Pressable, Text, View } = require("react-native");
+  const LEAVING = ["sent", "drop", "bin", "short"];
+  function HoldPill({ phase, ms, onCancel, onGone }) {
+    react.useEffect(() => {
+      if (LEAVING.includes(phase)) onGone();
+    }, [phase, onGone]);
+    return react.createElement(
+      View,
+      { testID: "hold-pill" },
+      react.createElement(Text, { testID: "hold-phase" }, phase),
+      react.createElement(Text, { testID: "hold-time" }, String(ms)),
+      react.createElement(Pressable, {
+        accessibilityRole: "button",
+        accessibilityLabel: "Don't send",
+        testID: "hold-cancel",
+        onPress: onCancel,
+      }),
+    );
+  }
+  return { __esModule: true, HoldPill, PlusAside: ({ children }) => children };
+});
 
 jest.mock("./src/spaces/BackPill", () => {
   const react = require("react");

@@ -25,10 +25,21 @@
  * The measuring is split from the styling on purpose. The reaction measures and writes the
  * placement; the style reads the placement. One worklet that measured, wrote and read the same
  * value would mark itself dirty every time it ran.
+ *
+ * And on the phone the scroll moves a placed field by React Native's native driver, not by
+ * Reanimated (`DrivenSample`). A transform Reanimated writes is a commit of the room's shadow tree,
+ * and every commit sets the list walking every view it holds; with a bubble of the reader's near
+ * the glass that was on every scroll frame, a third of the main thread while India trip 2026
+ * scrolled, and frames dropped on Arjun's iPhone (12 December 2026, sampled on the simulator over a
+ * copy of the room: 50 to 62 per cent busy with the field, 33 without). A bubble's field is where
+ * the glass is, so between measurements it moves by the scroll alone: one offset for each bubble,
+ * told when it is measured, plus the scroll, which the native driver adds on the UI thread and sets
+ * on the view itself, outside the shadow tree.
  */
 import { ROOM_FADE_IN_MS } from "@chipschat/core";
 import {
   createContext,
+  type ForwardedRef,
   forwardRef,
   type ReactNode,
   useCallback,
@@ -39,6 +50,7 @@ import {
   useRef,
 } from "react";
 import {
+  Animated as Driven,
   FlatList,
   type FlatListProps,
   type LayoutChangeEvent,
@@ -50,6 +62,7 @@ import {
 } from "react-native";
 import Animated, {
   measure,
+  type SharedValue,
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
@@ -58,6 +71,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
+import { scheduleOnRN } from "react-native-worklets";
 import { useReduceMotion } from "../ui/useReduceMotion";
 import type { Field, Own } from "./field";
 import {
@@ -82,6 +96,31 @@ import { isFoot, type Row } from "./spaces";
 export type { Field };
 
 const FieldContext = createContext<Field | undefined>(undefined);
+
+/**
+ * The list's scroll as the native driver has it, for the bubbles' fields to follow between
+ * measurements (`DrivenSample`): the room's own list provides it, and nothing outside the list
+ * needs it.
+ */
+interface Follow {
+  /** The list's offset, set by the native driver from each scroll event (`attachNativeEvent`). */
+  readonly scroll: Driven.Value;
+  /**
+   * Which way a bubble moves on the glass as the offset grows: down, +1, in the room's inverted
+   * list, where a larger offset is further up the history; up, -1, in a list that is not.
+   */
+  readonly way: number;
+  /** One while a finger, its fling or the room is moving the list; nought once it is still. */
+  readonly moving: SharedValue<number>;
+  /**
+   * The offset of the scroll event before the latest. A bubble measured as a scroll event arrives
+   * is where that offset put it: the shadow tree hears of each new offset a scroll behind (the
+   * simulator, 12 December 2026, every reading of a fling).
+   */
+  readonly before: SharedValue<number>;
+}
+
+const FollowContext = createContext<Follow | undefined>(undefined);
 
 /**
  * Whether the room's list draws past its own frame: only while an iPad's room glides its lines to a
@@ -235,6 +274,9 @@ export const ColourList = forwardRef<
   const viewport = useAnimatedRef<View>();
   const seen = useShown(shown);
   const { scroll, layout, viewportTop, viewportHeight, far, moves } = field;
+  const follow = useFollow(props.inverted === true);
+  const { moving, before } = follow;
+  const listRef = useAttachedScroll(ref, follow.scroll);
   // Where the reader stands: up the history past `NEAR`, and back inside `BACK`.
   const stand = useCallback(
     (offset: number) => {
@@ -252,25 +294,30 @@ export const ColourList = forwardRef<
     {
       onScroll: (event) => {
         const offset = event.contentOffset.y;
+        before.value = scroll.value;
         scroll.value = offset;
         if (!moves || lifting.value === 1) return;
         stand(offset);
       },
       onBeginDrag: () => {
         held.value = 1;
+        moving.value = 1;
         lift.stop();
       },
       onEndDrag: () => {
         held.value = 0;
+        moving.value = 0;
       },
       onMomentumBegin: () => {
         held.value = 1;
+        moving.value = 1;
       },
       onMomentumEnd: () => {
         held.value = 0;
+        moving.value = 0;
       },
     },
-    [scroll, moves, lifting, held, lift, stand],
+    [scroll, before, moving, moves, lifting, held, lift, stand],
   );
   const cell = useCell(CellRendererComponentStyle, arrives, props.keyExtractor);
   const past = useContext(DrawsPast);
@@ -301,35 +348,88 @@ export const ColourList = forwardRef<
   );
   return (
     <FieldContext.Provider value={field}>
-      <RoomTransition.Provider value={transition}>
-        <Animated.View
-          ref={viewport}
-          collapsable={false}
-          style={[styles.viewport, seen]}
-          onLayout={() => {
-            layout.value += 1;
-          }}
-        >
-          <List
-            {...props}
-            ref={ref}
-            {...STRICT_MODE}
-            style={drawn}
-            contentContainerStyle={content}
-            CellRendererComponent={cell}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            onContentSizeChange={(width, height) => {
-              length.current = height;
+      <FollowContext.Provider value={follow}>
+        <RoomTransition.Provider value={transition}>
+          <Animated.View
+            ref={viewport}
+            collapsable={false}
+            style={[styles.viewport, seen]}
+            onLayout={() => {
               layout.value += 1;
-              props.onContentSizeChange?.(width, height);
             }}
-          />
-        </Animated.View>
-      </RoomTransition.Provider>
+          >
+            <List
+              {...props}
+              ref={listRef}
+              {...STRICT_MODE}
+              style={drawn}
+              contentContainerStyle={content}
+              CellRendererComponent={cell}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
+              onContentSizeChange={(width, height) => {
+                length.current = height;
+                layout.value += 1;
+                props.onContentSizeChange?.(width, height);
+              }}
+            />
+          </Animated.View>
+        </RoomTransition.Provider>
+      </FollowContext.Provider>
     </FieldContext.Provider>
   );
 });
+
+/**
+ * React Native's `Animated.attachNativeEvent`, which its type definitions leave out: an event of a
+ * native view handed to the native driver's values, here the list's scroll.
+ */
+interface AttachesEvents {
+  readonly attachNativeEvent: (
+    view: unknown,
+    event: string,
+    mapping: readonly object[],
+  ) => { readonly detach: () => void };
+}
+
+/** What the list's bubbles follow its scroll by (`Follow`), made once for the list's life. */
+function useFollow(inverted: boolean): Follow {
+  const moving = useSharedValue(0);
+  const before = useSharedValue(0);
+  const scroll = useMemo(() => new Driven.Value(0), []);
+  return useMemo(
+    () => ({ scroll, way: inverted ? 1 : -1, moving, before }),
+    [scroll, inverted, moving, before],
+  );
+}
+
+/**
+ * The list's ref, kept here as well as handed on, and the list's scroll events handed to the native
+ * driver's `scroll` for as long as the list is there. Not on the web, which has no native driver
+ * and keeps the measured field (`MeasuredSample`).
+ */
+function useAttachedScroll(ref: ForwardedRef<FlatList<Row>>, scroll: Driven.Value) {
+  const own = useRef<FlatList<Row> | null>(null);
+  const listRef = useCallback(
+    (list: FlatList<Row> | null) => {
+      own.current = list;
+      if (typeof ref === "function") ref(list);
+      else if (ref !== null) ref.current = list;
+    },
+    [ref],
+  );
+  useEffect(() => {
+    const list = own.current;
+    if (Platform.OS === "web" || list === null) return;
+    const attached = (Driven as unknown as AttachesEvents).attachNativeEvent(
+      list.getNativeScrollRef() ?? list,
+      "onScroll",
+      [{ nativeEvent: { contentOffset: { y: scroll } } }],
+    );
+    return () => attached.detach();
+  }, [scroll]);
+  return listRef;
+}
 
 /** The list's opacity: unseen while it is told so, and up over a landing's fade once it is not. */
 function useShown(shown: boolean) {
@@ -388,7 +488,13 @@ function useCell(
 /** Decorative only. The enclosing bubble clips the field to its own grouped corners. */
 export function OutgoingColour() {
   const field = useContext(FieldContext);
-  return field === undefined || field.still ? null : <Sample field={field} />;
+  const follow = useContext(FollowContext);
+  if (field === undefined || field.still) return null;
+  return follow === undefined || Platform.OS === "web" ? (
+    <MeasuredSample field={field} />
+  ) : (
+    <DrivenSample field={field} follow={follow} />
+  );
 }
 
 /**
@@ -425,7 +531,118 @@ function Frozen({ field, pageY }: { readonly field: Field; readonly pageY: numbe
 
 const UNPLACED: FieldPlacement = { translateY: 0, scaleY: 1 };
 
-function Sample({ field }: { readonly field: Field }) {
+/** Not told yet: the field stays unseen until its bubble's first good measurement. */
+const UNTOLD = { k: Number.NaN, scaleY: 0 };
+
+/**
+ * The offset a measurement shows. Taken as a scroll event arrives, the bubble stands where the
+ * event before put it (`Follow`'s `before`); taken once the list is still, where it is.
+ */
+function measuredAt(
+  offset: number,
+  last: number | undefined,
+  moving: number,
+  before: number,
+): number {
+  "worklet";
+  const scrolled = last === undefined ? moving === 1 : offset !== last;
+  return scrolled ? before : offset;
+}
+
+/** Whether a placement says something the field has not been told: half a point is nothing. */
+function movedFrom(place: FieldPlacement, was: { readonly k: number; readonly scaleY: number }) {
+  "worklet";
+  return (
+    Number.isNaN(was.k) || Math.abs(place.translateY - was.k) >= 0.5 || place.scaleY !== was.scaleY
+  );
+}
+
+/**
+ * A bubble's field on the phone: measured as `MeasuredSample` measures, but what a measurement
+ * says is told once, as where the field stands at offset nought (`k`), and the native driver adds
+ * the scroll to it on the UI thread (`Follow`). Nothing about a scroll reaches the shadow tree.
+ *
+ * While the list moves, a field already placed is left to the native driver, and only a bubble
+ * coming near the glass is measured, from the offset its measurement shows (`before`). Once the
+ * list is still, every bubble near the glass is measured again, from an offset the shadow tree has
+ * caught up with, and told again if it moved: a bubble that changed size, or the room's glass that
+ * moved with the keys.
+ */
+function DrivenSample({ field, follow }: { readonly field: Field; readonly follow: Follow }) {
+  const ref = useAnimatedRef<View>();
+  const laidOut = useSharedValue(0);
+  const told = useSharedValue(UNTOLD);
+  const { scroll, layout, viewportTop, viewportHeight } = field;
+  const { moving, before, way } = follow;
+  const driven = useMemo(
+    () => ({ k: new Driven.Value(0), scaleY: new Driven.Value(1), shown: new Driven.Value(0) }),
+    [],
+  );
+  const tell = useCallback(
+    (k: number, scaleY: number) => {
+      driven.k.setValue(k);
+      driven.scaleY.setValue(scaleY);
+      driven.shown.setValue(1);
+    },
+    [driven],
+  );
+  useAnimatedReaction(
+    () => [
+      scroll.value,
+      layout.value,
+      laidOut.value,
+      viewportTop.value,
+      viewportHeight.value,
+      moving.value,
+    ],
+    (now, then) => {
+      // Nothing to measure before the sample's own first layout, or the viewport's.
+      if (laidOut.value === 0 || viewportHeight.value <= 0) return;
+      if (!Number.isNaN(told.value.k) && moving.value === 1) return;
+      const bubble = measure(ref);
+      if (bubble === null) return;
+      if (!nearGlass(viewportTop.value, viewportHeight.value, bubble.pageY, bubble.height)) return;
+      const at = measuredAt(now[0] as number, then?.[0], moving.value, before.value);
+      const place = placeField(viewportTop.value, viewportHeight.value, bubble.pageY - way * at);
+      if (!movedFrom(place, told.value)) return;
+      told.value = { k: place.translateY, scaleY: place.scaleY };
+      scheduleOnRN(tell, place.translateY, place.scaleY);
+    },
+  );
+  // Bound to the driver's values for the sample's whole life: a style handed a plain number after
+  // the native driver has moved it keeps the driver's last value on the screen.
+  const transform = useMemo(
+    () => [
+      { translateY: Driven.add(driven.k, Driven.multiply(follow.scroll, -way)) },
+      { scaleX: FIELD_STRETCH },
+      { scaleY: driven.scaleY },
+    ],
+    [driven, follow.scroll, way],
+  );
+  return (
+    <Animated.View
+      ref={ref}
+      collapsable={false}
+      pointerEvents="none"
+      style={styles.sample}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      onLayout={() => {
+        laidOut.value += 1;
+      }}
+    >
+      <Driven.View style={[styles.field, { opacity: driven.shown, transform }]}>
+        <FieldPicture />
+      </Driven.View>
+    </Animated.View>
+  );
+}
+
+/**
+ * A bubble's field on the web, which has no native driver: measured on every scroll frame and
+ * placed by Reanimated, as the phone's was until 12 December 2026.
+ */
+function MeasuredSample({ field }: { readonly field: Field }) {
   const ref = useAnimatedRef<View>();
   const laidOut = useSharedValue(0);
   const placement = useSharedValue<FieldPlacement>(UNPLACED);

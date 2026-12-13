@@ -17,6 +17,7 @@ import {
   SPEECH_SAMPLE_RATE,
   transcribeTimeoutMs,
   transcriptOf,
+  waveformOf,
 } from "../../domain/index.js";
 import type { MediaTools } from "./ffmpeg-videos.js";
 import { findTool, inScratch, type Ran, readOnlyFile, runTool, succeeded } from "./tools.js";
@@ -214,7 +215,7 @@ export function createWhisperSounds(
       return measured === null ? undefined : { durationMs: measured, note: "not decoded" };
     }
     const durationMs = measured ?? Math.round((samples.length / SPEECH_SAMPLE_RATE) * 1000);
-    return { durationMs, ...(await words(directory, samples, durationMs)) };
+    return { durationMs, ...levelsOf(samples), ...(await words(directory, samples, durationMs)) };
   }
 
   return {
@@ -223,6 +224,12 @@ export function createWhisperSounds(
 }
 
 const TOO_LONG = "longer than a voice note";
+
+/** How loud the note is along its length (ADR 0305), when it has samples enough to say. */
+function levelsOf(samples: Int16Array): Pick<HeardSound, "waveform"> {
+  const waveform = waveformOf(samples);
+  return waveform === undefined ? {} : { waveform };
+}
 
 /** Why a whisper run wrote nothing to read, or nothing when it finished and said it succeeded. */
 function whyNot(ran: Ran | undefined, timeoutMs: number): string | undefined {

@@ -88,6 +88,8 @@ export interface StoredAttachment {
   readonly duration_ms?: number | undefined;
   /** What was said, for sound the server transcribed (ADR 0054). */
   readonly transcript?: string | undefined;
+  /** How loud sound is along its length, for its spectrum (ADR 0305). */
+  readonly waveform?: readonly number[] | undefined;
   readonly kind: "image" | "video" | "audio" | "file";
   readonly has_thumbnail: boolean;
 }
@@ -121,6 +123,7 @@ interface Examined {
   readonly playableState?: PlayableState | undefined;
   readonly playableHow?: "remux" | "transcode" | undefined;
   readonly transcript?: string | undefined;
+  readonly waveform?: readonly number[] | undefined;
   /** Why a video whose uploader did not keep its metadata was kept with it. */
   readonly metadataNote?: string | undefined;
 }
@@ -201,6 +204,7 @@ export function attachmentOf(row: UploadRow): StoredAttachment | undefined {
     ...(row.height === null ? {} : { height: row.height }),
     ...(row.duration_ms === null ? {} : { duration_ms: row.duration_ms }),
     ...(row.transcript === null ? {} : { transcript: row.transcript }),
+    ...(row.waveform === null ? {} : { waveform: row.waveform }),
     kind: kindOf(row.mime_type),
     has_thumbnail: row.thumbnail_sha256 !== null,
   };
@@ -332,6 +336,7 @@ export function createUploads(deps: UploadsDeps) {
       height: null,
       durationMs: heard?.durationMs,
       transcript: heard?.transcript,
+      waveform: heard?.waveform,
     };
   }
 
@@ -718,6 +723,7 @@ function factsOf(
     playable_state: examined.playableState ?? null,
     playable_how: examined.playableHow ?? null,
     transcript: examined.transcript ?? null,
+    waveform: examined.waveform ?? null,
   };
 }
 

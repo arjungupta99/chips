@@ -99,6 +99,7 @@ async function photo(filename: string, uploadedBy: string): Promise<string> {
       playable_mime_type: null,
       playable_note: null,
       transcript: null,
+      waveform: null,
       view_sha256: null,
       view_mime_type: null,
     })

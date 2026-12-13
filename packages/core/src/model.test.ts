@@ -581,6 +581,28 @@ describe("the run", () => {
     });
   });
 
+  it("folds a summary that is the message without the lines it added at the end (India trip, 12 December 2026)", () => {
+    // Jacobian posts its answer with a "Take over on your phone" link and its note under it, and
+    // completes the run with the answer alone; the room read the answer twice.
+    const answer = "@Arjun, yes, that was Chiral's browser.\n\nWhich do you prefer?";
+    const links =
+      "\n\n[Take over on your phone ↗](https://mac.example/live#l=x)\nOpens that one window on your iPhone, once, within 10 minutes";
+    const space = buildModel([
+      ...upToTheAsk(),
+      fixture("message.post", 7, { text: `${answer}${links}` }),
+      fixture("run.completed", 8, { summary: answer }),
+    ]).spaces[0];
+    const said = space?.lines.filter((line) => line.text.includes("Chiral's browser")) ?? [];
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({
+      id: fixture("message.post", 7).id,
+      kind: "summary",
+      folded: true,
+      text: `${answer}${links}`,
+    });
+    expect(space?.lines.some((line) => line.id === fixture("run.completed", 8).id)).toBe(false);
+  });
+
   it("folds a summary that only names the files of an answer that was only files (setup audit, 17 October 2026)", () => {
     // A bridge posts an answer of files alone and summarises the run "Sent welcome.html."; the room
     // drew the file and then the sentence, as two answers.
@@ -633,6 +655,14 @@ describe("the run", () => {
       fixture("run.completed", 8, { summary: "Confirmed the order…" }),
     ]).spaces[0];
     expect(cutElsewhere?.lines.slice(-2).map((line) => line.kind)).toEqual(["text", "summary"]);
+
+    // Nor is a summary that is how the message's first line begins, without the rest of that line.
+    const startOfALine = buildModel([
+      ...upToTheAsk(),
+      fixture("message.post", 7, { text: answer }),
+      fixture("run.completed", 8, { summary: "Confirmed PO #4471" }),
+    ]).spaces[0];
+    expect(startOfALine?.lines.slice(-2).map((line) => line.kind)).toEqual(["text", "summary"]);
   });
 });
 

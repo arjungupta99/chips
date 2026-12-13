@@ -133,3 +133,21 @@ The installed app (built from 81e5628b) was walked by its menu bar, its window a
   reach Tauri's `startDragging`, and the screen wasn't free to drive), a file dropped from Finder
   (the same), an approval's banner (none was raised), the Dock's count after the fix, full screen,
   light mode, a zoom below 100%, the Dock's count with notifications allowed.
+
+## Addendum, 12 December 2026: the page keeps running while the window is out of sight
+
+Arjun's server restarted at 20:18 PST and Chips for Mac stayed offline. Its window was out of sight,
+and the app did not reconnect until it was reopened five minutes later; then it reconnected within
+two seconds. The page tries again within five seconds of losing its server (`transport.ts`), but on
+macOS 14 and later WebKit suspends a page that is not seen for some minutes
+(`WKPreferences.inactiveSchedulingPolicy`, `.suspend` by default), and a suspended page runs no
+timers. Tried in a bare WKWebView with a window ordered out: a two-second timer stopped for good
+about four minutes in under the default, and kept time for eight minutes under `.throttle` or `.none`.
+A suspended page also raises no banner and counts nothing on the Dock or the menu bar (decisions 8
+and 9) for what arrives while it is suspended, so a window closed for the evening (ADR 0215's
+addendum: it stays in the Dock) would notify nothing after its first few minutes.
+
+**The window's page is never suspended or throttled** (`"backgroundThrottling": "disabled"` in
+`tauri.conf.json`, which Tauri hands to WebKit as `.none`). A page out of sight still draws nothing:
+its document is hidden, so its animation frames stop as before. What keeps going is the socket, its
+timers and the notifications, which are the point of keeping the window.

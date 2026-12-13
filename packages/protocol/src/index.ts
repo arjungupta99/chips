@@ -561,6 +561,8 @@ export {
   source,
   stepKind,
   trailEntry,
+  WAVEFORM_BARS,
+  WAVEFORM_TOP,
 } from "./primitives.js";
 export type {
   HeldRun,

@@ -45,10 +45,10 @@ import { Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } fro
 import { useViewerRow, useViewerTile } from "../media/MediaViewer";
 import { PlayDisc } from "../media/PlayDisc";
 import type { TileKey } from "../media/tiles";
-import { IconButton } from "../ui/Button";
+import { alpha } from "../ui/glassDial";
 import { keysAway } from "../ui/keysAway";
 import { usePalette } from "../ui/theme";
-import { BUBBLE, RADIUS, SPACE, TEXT } from "../ui/tokens";
+import { BUBBLE, OUTGOING, RADIUS, SPACE, TEXT } from "../ui/tokens";
 import { hasAudio } from "./audio";
 import { BubbleWatch } from "./BubbleWatch";
 import type { FileService } from "./files";
@@ -56,7 +56,9 @@ import { PageSheet } from "./PageSheet";
 import { isPage } from "./page";
 import { hasPageView } from "./pages";
 import { ReplyGrip } from "./ReplySwipe";
+import { OutgoingColour } from "./ScrollColours";
 import { useTileLanding } from "./sendLanding";
+import { VoiceDisc, VoiceSpectrum } from "./VoiceBits";
 
 // Required only when a note is played, for the reason `AttachSheet` gives for the recorder.
 const VoicePlayer = lazy(async () => ({
@@ -64,6 +66,8 @@ const VoicePlayer = lazy(async () => ({
 }));
 
 export const GRID_MAX = 4;
+/** A voice note's bubble, one width whatever was said (ADR 0305). */
+const VOICE_WIDTH = 276;
 /** What a tile before the album's last stands for besides itself. */
 const NONE: readonly TileKey[] = [];
 /** The tallest a tile alone is drawn, at its own shape (figure 1): core's, the Mac's too. */
@@ -126,6 +130,7 @@ export function Attachments({
   lineId,
   lineKey,
   mine = false,
+  under = false,
 }: {
   readonly attachments: readonly Attachment[];
   readonly files?: FileService | undefined;
@@ -138,6 +143,8 @@ export function Attachments({
   readonly lineKey?: string | undefined;
   /** Sent from this screen: the album takes the bubble's side. */
   readonly mine?: boolean | undefined;
+  /** They hang under the message's own bubble, its words: a voice note joins it (ADR 0305). */
+  readonly under?: boolean | undefined;
 }) {
   if (attachments.length === 0) return null;
   const media = files === undefined ? [] : attachments.filter(inAlbum);
@@ -148,8 +155,14 @@ export function Attachments({
       {media.length > 0 && files !== undefined ? (
         <Album media={media} files={files} lineId={lineId} lineKey={lineKey} mine={mine} />
       ) : null}
-      {voices.map((each) => (
-        <VoiceNote key={each.id} attachment={each} files={files} />
+      {voices.map((each, index) => (
+        <VoiceNote
+          key={each.id}
+          attachment={each}
+          files={files}
+          mine={mine}
+          joined={under || media.length > 0 || index > 0}
+        />
       ))}
       {others.map((each) => (
         <FileRow key={each.id} attachment={each} files={files} lineId={lineId} />
@@ -332,16 +345,26 @@ function Tile({
 }
 
 /**
- * A voice note: Play, what it is and how long it runs, and what was said. A tap fetches the sound
- * once and plays it here, on a build that can; an older build hands it to the share sheet. Without
- * a file service the words are still there to read.
+ * A voice note, as the bubble of whoever sent it (ADR 0305, his A in
+ * `chips-notes/mocks/voice-note-bubble/voice-note-bubble.html`): yours in your teal, anyone else's
+ * in theirs. A round button that plays it, its spectrum lit as far as it has played, how long it
+ * runs (or how far it has got), and what was said under them in the room's own words' size. A tap
+ * fetches the sound once and plays it here, on a build that can; an older build hands it to the
+ * share sheet. Without a file service the words are still there to read.
+ *
+ * Under something of the same message — its words, its photos, another note — its top corner on
+ * its side tucks in as a run of one person's bubbles does, so the message reads as one.
  */
 function VoiceNote({
   attachment,
   files,
+  mine,
+  joined,
 }: {
   readonly attachment: Attachment;
   readonly files: FileService | undefined;
+  readonly mine: boolean;
+  readonly joined: boolean;
 }) {
   const palette = usePalette();
   const [asked, setAsked] = useState(false);
@@ -349,56 +372,63 @@ function VoiceNote({
   const [load] = useState(() => () => (files as FileService).file(attachment));
   const { uri, error } = useUri(asked && files !== undefined ? load : undefined);
   const { opening, open } = useOpen(files, attachment);
-  const title = isVoiceNoteName(attachment.filename) ? "Voice note" : attachment.filename;
-  const length =
-    attachment.durationMs === undefined ? undefined : formatDuration(attachment.durationMs);
+  // A note recorded in Chips is a voice note and says nothing of its name; any other sound does.
+  const named = !isVoiceNoteName(attachment.filename);
+  const label = named ? attachment.filename : "voice note";
+  const { ground, ink, disc, dim } = voiceColours(mine, palette);
+  const length = attachment.durationMs;
   const playsHere = hasAudio();
-  const button = (
-    <IconButton
-      icon="play"
-      label={`Play ${title}`}
-      tone="quiet"
+  const idle = (
+    <VoiceDisc
+      playing={false}
+      label={label}
+      ground={disc}
+      ink={ink}
       disabled={files === undefined}
       onPress={() => (playsHere ? setAsked(true) : void open())}
       testID={`voice-play-${attachment.id}`}
     />
   );
-  const second = secondLine(opening, attachment.byteSize);
-  const said = (() => {
-    if (error !== undefined) return { words: error, failed: true };
-    if (asked && uri === undefined) return { words: "Fetching…", failed: false };
-    if (uri !== undefined && at > 0 && length !== undefined) {
-      return { words: `${formatDuration(at)} of ${length}`, failed: false };
-    }
-    return opening === "idle" ? { words: length ?? second.words, failed: false } : second;
-  })();
+  const said = voiceSaid({ error, fetching: asked && uri === undefined, at, opening, attachment });
+  const played = playedOf(at, length);
   return (
     <ReplyGrip>
       <View
-        style={[styles.voice, { borderColor: palette.line, backgroundColor: palette.surface2 }]}
+        style={[styles.voice, ...voiceShape(mine, joined), { backgroundColor: ground }]}
         testID={`voice-${attachment.id}`}
       >
-        <View style={styles.voiceTop}>
+        {mine ? <OutgoingColour /> : null}
+        {named ? (
+          <Text style={[styles.voiceName, { color: alpha(ink, 0.75) }]} numberOfLines={1}>
+            {attachment.filename}
+          </Text>
+        ) : null}
+        <View style={styles.player}>
           {uri !== undefined && playsHere ? (
-            <Suspense fallback={button}>
-              <VoicePlayer uri={uri} label={title} onTime={setAt} />
+            <Suspense fallback={idle}>
+              <VoicePlayer uri={uri} label={label} ground={disc} ink={ink} onTime={setAt} />
             </Suspense>
           ) : (
-            button
+            idle
           )}
-          <View style={styles.rowWords}>
-            <Text style={[styles.name, { color: palette.ink }]} numberOfLines={1}>
-              {title}
-            </Text>
-            <Text style={[styles.size, { color: said.failed ? palette.red : palette.ink3 }]}>
-              {said.words}
-            </Text>
-          </View>
+          <VoiceSpectrum
+            waveform={attachment.waveform}
+            played={played}
+            lit={ink}
+            dim={dim}
+            testID={`spectrum-${attachment.id}`}
+          />
+          <Text
+            style={[styles.voiceTime, { color: said.failed ? palette.red : alpha(ink, 0.8) }]}
+            numberOfLines={1}
+          >
+            {said.words}
+          </Text>
         </View>
         {attachment.transcript === undefined ? null : (
           <Text
             selectable
-            style={[styles.transcript, { color: palette.ink2 }]}
+            style={[styles.transcript, { color: ink }]}
             testID={`transcript-${attachment.id}`}
           >
             {attachment.transcript}
@@ -407,6 +437,50 @@ function VoiceNote({
       </View>
     </ReplyGrip>
   );
+}
+
+/** A voice note's colours: yours on your teal in its white, anyone else's on theirs in the ink. */
+function voiceColours(mine: boolean, palette: ReturnType<typeof usePalette>) {
+  const ink = mine ? OUTGOING.ink : palette.ink;
+  return {
+    ground: mine ? OUTGOING.ground : palette.them,
+    ink,
+    disc: alpha(ink, mine ? 0.2 : 0.1),
+    dim: alpha(ink, mine ? 0.42 : 0.3),
+  };
+}
+
+/** Its side, and its top corner on that side tucked in under something of the same message. */
+function voiceShape(mine: boolean, joined: boolean): StyleProp<ViewStyle>[] {
+  if (!mine) return [joined ? styles.tucked : null];
+  return [styles.voiceMine, joined ? styles.tuckedMine : null];
+}
+
+/** What a voice note says beside its spectrum: its length, how far it has played, or why not. */
+function voiceSaid({
+  error,
+  fetching,
+  at,
+  opening,
+  attachment,
+}: {
+  readonly error: string | undefined;
+  readonly fetching: boolean;
+  readonly at: number;
+  readonly opening: Opening;
+  readonly attachment: Attachment;
+}): { words: string; failed: boolean } {
+  if (error !== undefined) return { words: error, failed: true };
+  if (fetching) return { words: "…", failed: false };
+  if (at > 0) return { words: formatDuration(at), failed: false };
+  if (opening !== "idle") return secondLine(opening, attachment.byteSize);
+  const length = attachment.durationMs;
+  return { words: length === undefined ? "" : formatDuration(length), failed: false };
+}
+
+/** How much of a note has played, from nought to one. */
+function playedOf(at: number, length: number | undefined): number {
+  return length === undefined || length <= 0 ? 0 : Math.min(1, at / length);
 }
 
 type Opening = "idle" | "opening" | { readonly failed: string };
@@ -575,16 +649,25 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm,
   },
   rowWords: { flex: 1, gap: 2 },
+  // A voice note is a bubble of one width, whatever was said: room for its spectrum, and the
+  // width a phone's own bubbles reach (`BUBBLE.maxWidth` of a 402-point room).
   voice: {
-    gap: SPACE.sm,
-    borderWidth: 1,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    maxWidth: 480,
+    width: VOICE_WIDTH,
+    overflow: "hidden",
+    borderRadius: BUBBLE.radius,
+    paddingHorizontal: BUBBLE.padX - 4,
+    paddingTop: 7,
+    paddingBottom: BUBBLE.padY,
+    gap: 4,
+    alignSelf: "flex-start",
   },
-  voiceTop: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
-  transcript: { fontSize: TEXT.sm, lineHeight: TEXT.sm * 1.4 },
+  voiceMine: { alignSelf: "flex-end" },
+  tucked: { borderTopLeftRadius: BUBBLE.inner },
+  tuckedMine: { borderTopRightRadius: BUBBLE.inner },
+  voiceName: { fontSize: TEXT.xs, paddingHorizontal: 4, paddingTop: 2 },
+  player: { flexDirection: "row", alignItems: "center", gap: 10, height: 40 },
+  voiceTime: { fontSize: TEXT.sm, fontVariant: ["tabular-nums"], minWidth: 30, textAlign: "right" },
+  transcript: { fontSize: TEXT.body, lineHeight: 22, paddingHorizontal: 4 },
   mark: { fontSize: TEXT.md },
   name: { fontSize: TEXT.sm },
   size: { fontSize: TEXT.xs },

@@ -130,6 +130,9 @@ describe.skipIf(tools === undefined)("sound, with the real ffmpeg (ADR 0054)", (
       expect(heard?.transcript).toBe("Book the train.");
       expect(heard?.durationMs).toBeGreaterThan(2900);
       expect(heard?.durationMs).toBeLessThan(3200);
+      // A steady tone, measured from the samples whisper heard: level, and at the top (ADR 0305).
+      expect(heard?.waveform).toHaveLength(64);
+      expect(heard?.waveform?.slice(4, 60).every((level) => level >= 90)).toBe(true);
       expect(whisper.args()).toEqual([
         ...["-m", "/models/ggml-large-v3-turbo-q5_0.bin", "-f", "speech.wav", "-l", "auto"],
         ...["-oj", "-of", "transcript", "-np", "-t", "4"],
@@ -171,6 +174,7 @@ describe.skipIf(tools === undefined)("sound, with the real ffmpeg (ADR 0054)", (
       expect(heard).toMatchObject({ note: "nobody spoke" });
       expect(heard?.transcript).toBeUndefined();
       expect(heard?.durationMs).toBeGreaterThan(3900);
+      expect(heard?.waveform?.every((level) => level === 0)).toBe(true);
       expect(whisper.runs()).toBe(0);
     });
   });
@@ -187,6 +191,7 @@ describe.skipIf(tools === undefined)("sound, with the real ffmpeg (ADR 0054)", (
       }).hear(long);
       expect(heard).toMatchObject({ note: "longer than a voice note" });
       expect(heard?.durationMs).toBeGreaterThan(300_000);
+      expect(heard?.waveform).toBeUndefined();
       expect(whisper.runs()).toBe(0);
     });
   });
@@ -221,9 +226,9 @@ describe.skipIf(tools === undefined)("sound, with the real ffmpeg (ADR 0054)", (
 
   it("measures sound where nothing transcribes, and is nothing for bytes that are not sound", async () => {
     const measuring = createWhisperSounds(found, {});
-    expect(await measuring.hear(sounds["tone.m4a"] as Uint8Array)).toMatchObject({
-      note: "no whisper here",
-    });
+    const measured = await measuring.hear(sounds["tone.m4a"] as Uint8Array);
+    expect(measured).toMatchObject({ note: "no whisper here" });
+    expect(measured?.waveform).toHaveLength(64);
     const noise = new Uint8Array(4096).map((_, index) => (index * 7919) % 251);
     expect(await measuring.hear(noise)).toBeUndefined();
   });

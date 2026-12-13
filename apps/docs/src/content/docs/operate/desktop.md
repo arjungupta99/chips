@@ -150,8 +150,9 @@ agents to anything said, with the whole sentence under it; with reduced motion i
 for the microphone, the first time, and starts: a strip above the composer counts the time, **Stop and add** keeps the
 note, and **Cancel** or Escape throws it away. A note stops by itself at five minutes. Kept, it is
 a chip like any file, *uploading and transcribing…* while the server writes down what was said,
-and Send waits for the words as it waits for any upload. The space shows the words under a round
-**Play**, and search finds the note by them. See [ADR 0055](https://github.com/arjungupta99/chips/blob/main/docs/decisions/0055-the-desktop-records-a-voice-note-in-the-page-on-a-secure-page.md).
+and Send waits for the words as it waits for any upload. The space shows a voice note as its
+sender's bubble: a round **Play**, the note's spectrum lighting up as it plays, its length, a small
+Download arrow, and the words under them. Search finds the note by them. See [ADR 0055](https://github.com/arjungupta99/chips/blob/main/docs/decisions/0055-the-desktop-records-a-voice-note-in-the-page-on-a-secure-page.md).
 
 The app asks macOS for the microphone the first time; to change your answer later, go to **System
 Settings → Privacy & Security → Microphone**. In a browser, the page records only at a secure

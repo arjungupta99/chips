@@ -63,3 +63,13 @@ export function shipRoute(row, details = "") {
         : "in reach";
   return { direct: true, via };
 }
+
+/**
+ * Whether `devicectl device info details` says Developer Mode is on. Xcode 26 wrote
+ * `developerModeStatus: enabled`; Xcode 27 writes `Developer Mode Status: Enabled (1)`, and the
+ * old pattern read every device as off, so a ship stopped on an iPad that had it on (11 December
+ * 2026).
+ */
+export function developerModeIn(details) {
+  return /developer\s*mode\s*status:\s*enabled/i.test(details);
+}

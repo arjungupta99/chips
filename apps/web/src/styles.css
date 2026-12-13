@@ -3427,51 +3427,141 @@
   font-size: 12px;
   font-weight: 600;
 }
-.voice-card {
+/*
+ * A voice note is its sender's bubble (ADR 0305): `.bub`, so yours wears your field, at one width
+ * whatever was said. A round button, the note's spectrum (dim, with the same bars bright as far as
+ * it has played), its length, a small Download, and what was said under them in the bubble's own
+ * words. Under its message's words or photos, its top corner on its side tucks in.
+ */
+.voice-bub {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
-  max-width: 420px;
-  padding: 8px 10px;
-  border: 1px solid var(--line, #ddd);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2, #f4f4f4);
+  gap: 4px;
+  width: 300px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 7px 12px 9px 8px;
+  --voice-ink: var(--ink);
+}
+.msg[data-mine="true"] .voice-bub {
+  --voice-ink: var(--mine-ink);
+  align-self: flex-end;
+}
+.voice-bub[data-joined="true"] {
+  border-top-left-radius: var(--radius-xs);
+}
+.msg[data-mine="true"] .voice-bub[data-joined="true"] {
+  border-top-left-radius: var(--radius-xl);
+  border-top-right-radius: var(--radius-xs);
+}
+.voice-name {
+  padding: 1px 4px 0;
+  color: color-mix(in srgb, var(--voice-ink) 75%, transparent);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .voice-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
+  height: 36px;
 }
 .voice-play {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid var(--line, #ddd);
+  border: 0;
   border-radius: 50%;
-  background: var(--bg, #fff);
-  color: var(--ink, #111);
+  background: color-mix(in srgb, var(--voice-ink) 12%, transparent);
+  color: var(--voice-ink);
   cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    background-color 160ms ease;
 }
-.voice-title {
-  font-size: 13px;
-  font-weight: 600;
+.msg[data-mine="true"] .voice-play {
+  background: color-mix(in srgb, var(--voice-ink) 20%, transparent);
+}
+.voice-play:hover {
+  background: color-mix(in srgb, var(--voice-ink) 20%, transparent);
+}
+.voice-play:active {
+  transform: scale(0.9);
+}
+.voice-spectrum {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+.voice-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+}
+.voice-bars i {
+  display: block;
+  width: 3px;
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--voice-ink) 38%, transparent);
+}
+.voice-line {
+  display: block;
+  width: 100%;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--voice-ink) 38%, transparent);
+}
+.voice-bars[data-lit="true"] i,
+.voice-line[data-lit="true"] {
+  background: var(--voice-ink);
+}
+/* The bright copy over the dim, clipped to what has played (`--played`, set each frame). */
+.voice-reach {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  clip-path: inset(0 calc(100% - var(--played, 0%)) 0 0);
 }
 .voice-duration {
-  color: var(--ink-3, #666);
+  min-width: 30px;
+  color: color-mix(in srgb, var(--voice-ink) 80%, transparent);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
-.voice-player {
-  width: 100%;
-  height: 36px;
+.voice-download {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--voice-ink) 65%, transparent);
+  cursor: pointer;
+}
+.voice-download:hover {
+  color: var(--voice-ink);
+  background: color-mix(in srgb, var(--voice-ink) 12%, transparent);
 }
 .voice-transcript {
   margin: 0;
-  color: var(--ink-2, #333);
-  font-size: 13px;
+  padding: 0 4px;
+  color: var(--voice-ink);
+  font-size: 13.5px;
   line-height: 1.45;
   white-space: pre-wrap;
 }

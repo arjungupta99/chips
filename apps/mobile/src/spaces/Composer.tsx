@@ -49,6 +49,9 @@
  * transcribed, because the server writes down what was said before the upload answers, and Send
  * waits for that as it waits for any upload.
  *
+ * Holding the empty field records a voice note too, with a finger still for a moment, and letting
+ * go sends it, once its upload is in, without a chip or a Send (`useHoldInField`, ADR 0304).
+ *
  * The field is as tall as its words, and the words are measured by a twin: a `Text` under the
  * field, unseen, set in the same face at the same width, whose layout says how tall the field
  * should be. The platform's own measure of a multiline field cannot be trusted here (the
@@ -97,7 +100,16 @@ import {
 } from "@chipschat/core";
 import type { AttachmentCaps } from "@chipschat/protocol";
 import { type ImageRef, Image as Picture } from "expo-image";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Image,
   Keyboard,
@@ -138,19 +150,24 @@ import {
   TOKEN,
 } from "./AddressInField";
 import { AttachSheet } from "./AttachSheet";
+import { hasAudio } from "./audio";
 import { columnOf, footOf } from "./columnChoices";
 import { FaceColumn, type FaceSlide, FaceSlideOn, FieldSlideOn, useFaceSlide } from "./FaceColumn";
 import { WIDTH as COLUMN_WIDTH } from "./faceColumnMath";
 import { FIELD, FIELD_FOOT } from "./fieldShape";
 import type { FileService } from "./files";
 import { useFirstFrame } from "./firstFrame";
+import { PlusAside } from "./HoldMotion";
+import type { HeldOutcome } from "./HoldRecorder";
+import { canHold } from "./hold";
 import { pick, type Source } from "./pick";
 import type { Picked } from "./picked";
 import { forgetPicks, keepPick, pickFor } from "./picks";
 import { ReplyStrip } from "./ReplyStrip";
 import { useDropInto } from "./RoomDrop";
 import type { Launch } from "./sendLanding";
-import { type Staged, useStaged } from "./useStaged";
+import { useHold } from "./useHold";
+import { type Staged, type StagedFiles, useStaged } from "./useStaged";
 
 /**
  * Photos and files dropped onto the room from other apps, staged as the + stages what it picks
@@ -161,6 +178,39 @@ function useDropStaging(takes: boolean, add: (picked: readonly Picked[]) => void
   latest.current = add;
   const dropped = useCallback((picked: readonly Picked[]) => latest.current(picked), []);
   useDropInto(takes ? dropped : undefined);
+}
+
+/**
+ * The recording a hold on the field makes (ADR 0304), loaded only where the build carries
+ * `expo-audio`'s native half (`hasAudio`), as the attach sheet's recorder is.
+ */
+const HoldRecorder = lazy(async () => ({
+  default: (require("./HoldRecorder") as typeof import("./HoldRecorder")).HoldRecorder,
+}));
+
+/** How far the + reaches from the row's left edge, which a recording pill grows over. */
+const PLUS_REACH = FIELD + SPACE.sm;
+
+/**
+ * How long a finger rests on the field before the recorder gets ready for it: longer than a tap,
+ * well short of the hold, so a tap never touches the phone's audio and a hold records at once.
+ */
+const WARM_MS = 120;
+
+/** How long a sentence a hold left over the field stays there. */
+const HOLD_SAID_MS = 3000;
+
+/** A hold on the field under way: from the finger down until its pill has gone (ADR 0304). */
+interface Holding {
+  /**
+   * Whether the hold has begun. A finger resting on the field mounts the recorder a beat before,
+   * so it is ready when the hold begins (`WARM_MS`).
+   */
+  readonly started: boolean;
+  /** Let go, and whether on the pill, which sends; undefined while the finger is down. */
+  readonly ended?: boolean | undefined;
+  /** What became of the note it handed over. */
+  readonly outcome: HeldOutcome;
 }
 
 /** What was typed and not sent, by space, while the app runs. */
@@ -821,6 +871,167 @@ function NoticeOver({ said }: { readonly said: string | undefined }) {
   );
 }
 
+/**
+ * Hold the field to record a voice note (ADR 0304): the hold, the recording while it lasts, and the
+ * note it hands over, which is staged as any file is but shown in the field rather than as a chip,
+ * and sent by itself once its upload is in. Anything else, and it stays as a chip for Send: its
+ * upload failed, words were typed beside it, or the field can't send now.
+ */
+function useHoldInField({
+  text,
+  staged,
+  files,
+  disabled,
+  canSend,
+  sendRef,
+  setNotice,
+}: {
+  readonly text: string;
+  readonly staged: StagedFiles;
+  readonly files: FileService | undefined;
+  readonly disabled: boolean;
+  readonly canSend: boolean;
+  /** Send, as the composer sends: read when the note is in. */
+  readonly sendRef: RefObject<() => void>;
+  readonly setNotice: (update: (now: string | undefined) => string | undefined) => void;
+}) {
+  const [holding, setHolding] = useState<Holding | undefined>(undefined);
+  // The note a hold handed over, by its file, while it goes up.
+  const [heldUri, setHeldUri] = useState<string | undefined>(undefined);
+  const outcome = (next: HeldOutcome) =>
+    setHolding((now) => (now === undefined ? now : { ...now, outcome: next }));
+  // The recorder's head start, while the finger rests.
+  const warming = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(warming.current), []);
+  // The finger the field is under became a hold: its letting go is not a tap that opens the keys.
+  const took = useRef(false);
+  // Whether the field has the keys, as its own focus says: read the moment a hold starts or ends,
+  // and drawn from for whether one may start at all.
+  const keys = useRef(false);
+  const [typing, setTyping] = useState(false);
+  // The hold is over: the note goes, or is thrown away.
+  const end = (sends: boolean) =>
+    setHolding((now) =>
+      now === undefined || now.ended !== undefined ? now : { ...now, ended: sends },
+    );
+  const hold = useHold({
+    reach: PLUS_REACH,
+    enabled: canHold({
+      text,
+      staged: staged.staged.length,
+      files: files !== undefined,
+      audio: Platform.OS !== "web" && hasAudio(),
+      disabled,
+      typing,
+      busy: holding?.started === true,
+    }),
+    onDown: () => {
+      took.current = false;
+      clearTimeout(warming.current);
+      warming.current = setTimeout(
+        () => setHolding((now) => now ?? { started: false, outcome: "waiting" }),
+        WARM_MS,
+      );
+    },
+    onStart: () => {
+      clearTimeout(warming.current);
+      // The keys came up as the finger rested: the press is the words', and nothing records.
+      if (keys.current) {
+        setHolding((now) => (now?.started === true ? now : undefined));
+        return;
+      }
+      took.current = true;
+      feel.lift();
+      setNotice(() => undefined);
+      setHolding((now) => ({ ...(now ?? { outcome: "waiting" }), started: true }));
+    },
+    onLeft: () => {
+      clearTimeout(warming.current);
+      setHolding((now) => (now?.started === true ? now : undefined));
+    },
+    onOff: () => {
+      if (took.current) feel.tick();
+    },
+    onEnd: end,
+  });
+  // The field taking the keys means it has the finger, not the hold: a note under way is thrown
+  // away, whenever they came up (Arjun's phone, 11 December 2026: the pill went on recording with
+  // the keys up; 12 December: the keys and the pill came up together, and letting go sent four
+  // seconds of a still room).
+  const focused = () => {
+    keys.current = true;
+    setTyping(true);
+    setHolding((now) => (now?.started === true ? now : undefined));
+    end(false);
+  };
+  const blurred = () => {
+    keys.current = false;
+    setTyping(false);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `outcome` only sets state
+  useEffect(() => {
+    if (heldUri === undefined) return;
+    const item = staged.staged.find((each) => each.picked.uri === heldUri);
+    if (item?.status === "uploading") return;
+    setHeldUri(undefined);
+    const goes = item?.status === "ready" && text === "" && canSend;
+    outcome(goes ? "sent" : "drop");
+    if (goes) sendRef.current();
+  }, [heldUri, staged.staged, text, canSend, sendRef]);
+  // What a hold says over the field goes after a moment, unless something else was said since.
+  const saying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(saying.current), []);
+  const say = (sentence: string) => {
+    setNotice(() => sentence);
+    clearTimeout(saying.current);
+    saying.current = setTimeout(
+      () => setNotice((now) => (now === sentence ? undefined : now)),
+      HOLD_SAID_MS,
+    );
+  };
+  const recorder =
+    holding === undefined ? null : (
+      <Suspense fallback={null}>
+        <HoldRecorder
+          started={holding.started}
+          ended={holding.ended}
+          outcome={holding.outcome}
+          hold={hold}
+          inset={PLUS_REACH}
+          onRecorded={(picked) => {
+            setHeldUri(picked.uri);
+            staged.add([picked]);
+          }}
+          onSaid={say}
+          onCancel={() => {
+            const item = staged.staged.find((each) => each.picked.uri === heldUri);
+            if (item !== undefined) staged.remove(item.localId);
+            setHeldUri(undefined);
+            outcome("drop");
+          }}
+          onGone={() => setHolding(undefined)}
+        />
+      </Suspense>
+    );
+  return {
+    hold,
+    recorder,
+    chips: staged.staged.filter((item) => item.picked.uri !== heldUri),
+    // The pill is over the field from the hold's start until it has gone into the message.
+    pill: holding?.started === true,
+    // Whether the words take taps: not while the pill is over them.
+    words: (disabled: boolean) => !disabled && holding?.started !== true,
+    // For the field's focus, which a hold gives way to.
+    focused,
+    blurred,
+    // A press on the field opens the keys, unless it is a hold's letting go, which is no tap.
+    tap: (open: () => void) => {
+      if (took.current) took.current = false;
+      else open();
+    },
+  };
+}
+
 export function Composer({
   store,
   space,
@@ -903,6 +1114,10 @@ export function Composer({
   const uploading = staged.staged.some((item) => item.status === "uploading");
   const ready = staged.staged.some((item) => item.status === "ready");
   const canSend = !disabled && !uploading && (text.trim() !== "" || ready);
+  // Hold the field to record a voice note (ADR 0304); its note is sent as Send sends.
+  const sendRef = useRef<() => void>(() => undefined);
+  const held = useHoldInField({ text, staged, files, disabled, canSend, sendRef, setNotice });
+  const chips = held.chips;
 
   // Words put in from outside the room (`fillField`): the demo's ask, before its Send (ADR 0213).
   useEffect(() => {
@@ -960,6 +1175,8 @@ export function Composer({
       ),
     );
   };
+
+  sendRef.current = send;
 
   // What a send that went leaves of the bar: nothing of what it said.
   const went = (command: Command, launch: Launch | undefined) => {
@@ -1025,7 +1242,7 @@ export function Composer({
       ]}
     >
       <NoticeOver said={notice ?? roomNotice} />
-      {staged.staged.length === 0 ? null : (
+      {chips.length === 0 ? null : (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -1035,7 +1252,7 @@ export function Composer({
           accessibilityLabel="Attachments"
           testID="staged"
         >
-          {staged.staged.map((item) => (
+          {chips.map((item) => (
             <Chip
               key={item.localId}
               item={item}
@@ -1059,24 +1276,26 @@ export function Composer({
             // A drop of the same glass beside the field, the whole of it the +'s: the mark is bare
             // because the glass is already the surface it needs, and a filled circle on it would
             // be a button on a button.
-            <View ref={plusRef} collapsable={false}>
-              <Capsule style={styles.plus} interactive>
-                <IconButton
-                  icon="plus"
-                  label="Attach"
-                  tone="bare"
-                  size={SEND}
-                  testID="composer-attach"
-                  disabled={disabled}
-                  // The keyboard goes down as the sheet comes up: on iOS it is a window above every
-                  // other, and a sheet rising under it would arrive half hidden.
-                  onPress={() => {
-                    keysAway();
-                    setSheet(true);
-                  }}
-                />
-              </Capsule>
-            </View>
+            <PlusAside spread={held.hold.spread}>
+              <View ref={plusRef} collapsable={false}>
+                <Capsule style={styles.plus} interactive>
+                  <IconButton
+                    icon="plus"
+                    label="Attach"
+                    tone="bare"
+                    size={SEND}
+                    testID="composer-attach"
+                    disabled={disabled}
+                    // The keyboard goes down as the sheet comes up: on iOS it is a window above every
+                    // other, and a sheet rising under it would arrive half hidden.
+                    onPress={() => {
+                      keysAway();
+                      setSheet(true);
+                    }}
+                  />
+                </Capsule>
+              </View>
+            </PlusAside>
           )}
           {/*
            * The box is the target, not the glyphs in it: a press on the padding, or on the empty
@@ -1089,7 +1308,12 @@ export function Composer({
            * wash a press lays down is rounded to the capsule's own corner rather than clipped to
            * it, because the system's glass is not clipped (`Capsule`).
            */}
-          <Capsule style={styles.capsule} interactive grows>
+          {/*
+           * Under the pill the field's glass stops answering the thumb: the system's interactive
+           * glass swells past its bounds under a finger, and a hold keeps one there, so the field
+           * stood out from behind the pill's right edge (Arjun, 11 December 2026).
+           */}
+          <Capsule style={styles.capsule} interactive={!held.pill} grows>
             {aim === undefined || !listed ? null : (
               <AddressList
                 aim={aim}
@@ -1118,12 +1342,13 @@ export function Composer({
              */}
             <GrowingView layout={RISES}>
               {/* A drag up out of the field raises the column too, as one up from the faces does. */}
-              <FieldSlideOn slide={slide}>
+              <FieldSlideOn slide={slide} hold={held.hold.gesture}>
                 <Pressable
                   ref={fieldRow}
                   testID="composer-field"
                   accessible={false}
-                  onPress={() => input.current?.focus()}
+                  onLayout={held.hold.onLayout}
+                  onPress={() => held.tap(() => input.current?.focus())}
                   style={({ pressed }) => [
                     styles.field,
                     aim === undefined ? null : styles.addressed,
@@ -1193,7 +1418,11 @@ export function Composer({
                       onChangeText={type}
                       placeholder={placeholderOf(space, hushed, aim, directory)}
                       placeholderTextColor="transparent"
-                      editable={!disabled}
+                      // Not while the pill is over it: the system's own long press and tap on the
+                      // words would open the keys under a hold, and take its finger.
+                      editable={held.words(disabled)}
+                      onFocus={held.focused}
+                      onBlur={held.blurred}
                       keyboardAppearance={keyboard}
                       multiline
                       // A phone on its side keeps the room in sight over the keys: Android's own
@@ -1222,6 +1451,7 @@ export function Composer({
               </FieldSlideOn>
             </GrowingView>
           </Capsule>
+          {held.recorder}
           <ColumnOverField
             slide={slide}
             under={under}

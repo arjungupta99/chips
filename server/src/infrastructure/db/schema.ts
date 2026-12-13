@@ -563,6 +563,8 @@ export interface UploadsTable {
   playable_note: string | null;
   /** What was said in a voice note, as whisper heard it when it arrived (ADR 0054). */
   transcript: string | null;
+  /** How loud a voice note is along its length, as a JSON list of levels (ADR 0305). */
+  waveform: string | null;
   /**
    * A photo's copy for a viewer, or a video's poster at that size: WebP, no longer than 2,048
    * pixels on its longer side (ADR 0058). Made at upload, or at the first ask for an older photo.

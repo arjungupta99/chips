@@ -26,6 +26,12 @@ export interface Attachment {
   readonly durationMs?: number | undefined;
   /** What was said, for a voice note the server transcribed when it arrived (ADR 0054). */
   readonly transcript?: string | undefined;
+  /**
+   * How loud a voice note is along its length, 0 to 100 against its loudest moment, as the server
+   * measured it when it arrived (ADR 0305). Absent from a server before that: its bubble draws a
+   * plain line, never a made-up spectrum.
+   */
+  readonly waveform?: readonly number[] | undefined;
   /** The bytes' digest, which tells one version of a room's file from the next (ADR 0099). */
   readonly sha256?: string | undefined;
   /** The version of the room's file of this name that this one was made from (ADR 0099). */
@@ -174,6 +180,7 @@ interface WireAttachment {
   readonly height?: number;
   readonly duration_ms?: number;
   readonly transcript?: string;
+  readonly waveform?: readonly number[];
   readonly sha256?: string;
   readonly replaces?: string;
 }
@@ -188,9 +195,41 @@ export function attachmentFromWire(wire: WireAttachment): Attachment {
     ...(wire.height === undefined ? {} : { height: wire.height }),
     ...(wire.duration_ms === undefined ? {} : { durationMs: wire.duration_ms }),
     ...(wire.transcript === undefined ? {} : { transcript: wire.transcript }),
+    ...(waveformOf(wire.waveform) ?? {}),
     ...(wire.sha256 === undefined ? {} : { sha256: wire.sha256 }),
     ...(wire.replaces === undefined ? {} : { replaces: wire.replaces }),
   };
+}
+
+/** The loudest a level of a waveform is (`WAVEFORM_TOP` in the protocol). */
+const WAVEFORM_TOP = 100;
+
+/** A waveform as the wire carried it, kept only when it is one: a list of levels in range. */
+function waveformOf(levels: unknown): { readonly waveform: readonly number[] } | undefined {
+  if (!Array.isArray(levels) || levels.length === 0) return undefined;
+  const fits = levels.every(
+    (level) => typeof level === "number" && level >= 0 && level <= WAVEFORM_TOP,
+  );
+  return fits ? { waveform: levels as number[] } : undefined;
+}
+
+/**
+ * A voice note's levels fitted to the bars its bubble has room for (ADR 0305), each 0 to 1: a bar
+ * covering several levels takes the loudest of them, so a word is never smoothed away, and with
+ * more bars than levels each level stands for as many bars as it covers.
+ */
+export function barsOf(waveform: readonly number[], count: number): number[] {
+  if (count <= 0 || waveform.length === 0) return [];
+  const bars: number[] = [];
+  for (let bar = 0; bar < count; bar += 1) {
+    const start = Math.floor((bar * waveform.length) / count);
+    const end = Math.max(start + 1, Math.floor(((bar + 1) * waveform.length) / count));
+    let loudest = 0;
+    for (let index = start; index < end; index += 1)
+      loudest = Math.max(loudest, waveform[index] ?? 0);
+    bars.push(loudest / WAVEFORM_TOP);
+  }
+  return bars;
 }
 
 export class UploadError extends Error {

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { coreDeviceRowOf, deviceMeant, shipRoute } from "../phone/devices.mjs";
+import { coreDeviceRowOf, developerModeIn, deviceMeant, shipRoute } from "../phone/devices.mjs";
 
 const list = (
   state: string,
@@ -152,5 +152,18 @@ describe("pnpm phone ship's way onto the phone", () => {
       direct: false,
     });
     expect(shipRoute(coreDeviceRowOf("", "My iPhone 17"))).toEqual({ direct: false });
+  });
+});
+
+describe("Developer Mode as the device's details say it", () => {
+  it("is on in Xcode 27's words and in Xcode 26's", () => {
+    expect(developerModeIn("? State:\n    ? Developer Mode Status: Enabled (1)\n")).toBe(true);
+    expect(developerModeIn("  developerModeStatus: enabled\n")).toBe(true);
+  });
+
+  it("is off when the details say so, or say nothing of it", () => {
+    expect(developerModeIn("    ? Developer Mode Status: Disabled (0)\n")).toBe(false);
+    expect(developerModeIn("  developerModeStatus: disabled\n")).toBe(false);
+    expect(developerModeIn("Error: The developer disk image could not be mounted.")).toBe(false);
   });
 });

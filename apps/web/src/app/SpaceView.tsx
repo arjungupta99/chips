@@ -2939,7 +2939,12 @@ function Under(
   return (
     <>
       {line.attachments !== undefined && (
-        <Attachments attachments={line.attachments} files={props.files} lineId={line.id} />
+        <Attachments
+          attachments={line.attachments}
+          files={props.files}
+          lineId={line.id}
+          under={line.text !== "" || props.reply !== undefined}
+        />
       )}
       {line.text === "" && line.deleted !== true && props.reply === undefined && props.stamp}
       {line.change !== undefined && props.changeWords !== undefined && (
